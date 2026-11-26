@@ -190,7 +190,7 @@ private:
             if (HasEmptySettings() && !backups.empty()) {
                 Restore(backups.front());
             }
-            return false;
+            return true;
         }
         const auto target = PluginUtils::ToLower(std::wstring(argv[1]));
         const auto alias = CommandAlias();
