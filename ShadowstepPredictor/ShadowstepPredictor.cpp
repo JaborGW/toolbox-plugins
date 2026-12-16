@@ -107,7 +107,7 @@ void ShadowstepPredictor::Update(float)
 
     const auto player_point = PathPoint{player->pos, FindTrapezoid(player->pos, path_map)};
 
-    const auto check_effect = [&](const GW::Constants::SkillID id, const PathPoint& return_spot) {
+    const auto check_effect = [&](const GW::Constants::SkillID id, const PathPoint& return_spot) GWCA_GAME_THREAD {
         if (GW::Effects::GetPlayerEffectBySkillId(id)) {
             chances[id] = ShadowOfHastePrediction(player_point, return_spot);
         }
@@ -132,7 +132,7 @@ void ShadowstepPredictor::Update(float)
     const auto target = GW::Agents::GetTarget();
     const auto target_living = target ? target->GetAsAgentLiving() : nullptr;
     std::optional<OutcomeChances> jump_chances;
-    const auto check_jump = [&](const GW::Constants::SkillID id, const bool target_is_enemy) {
+    const auto check_jump = [&](const GW::Constants::SkillID id, const bool target_is_enemy) GWCA_GAME_THREAD {
         const auto can_jump = target_living && (target_living->allegiance == GW::Constants::Allegiance::Enemy) == target_is_enemy && IsInSpellcastRange(player, target);
         if (!can_jump || GW::SkillbarMgr::GetSkillSlot(id) == -1) {
             chances.erase(id);

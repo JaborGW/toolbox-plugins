@@ -1626,6 +1626,11 @@ bool IsPingAvailable()
     return PingFunction() != nullptr;
 }
 
+GWCA_GAME_THREAD void SendPing(const GW::CallTargetType callType, const GW::AgentID id)
+{
+    if (const auto ping = PingFunction()) ping(callType, id);
+}
+
 /// ------------- PingHardModeAction -------------
 void PingHardModeAction::initialAction()
 {
@@ -1636,13 +1641,12 @@ void PingHardModeAction::initialAction()
     const auto player = GW::Agents::GetControlledCharacter();
     if (!player) return;
 
-    const auto ping = PingFunction();
-    if (!ping) {
+    if (!IsPingAvailable()) {
         return;
     }
 
-    GW::GameThread::Enqueue([ping, pingId = player->agent_id]() GWCA_SAFE_POINT {
-        ping(CallTargetHardMode, pingId);
+    GW::GameThread::Enqueue([pingId = player->agent_id]() GWCA_SAFE_POINT {
+        SendPing(CallTargetHardMode, pingId);
     });
 }
 void PingHardModeAction::drawSettings()
@@ -1662,8 +1666,7 @@ void PingTargetAction::initialAction()
     const auto currentTarget = GW::Agents::GetTargetAsAgentLiving();
     if (!currentTarget) return;
 
-    const auto ping = PingFunction();
-    if (!ping) {
+    if (!IsPingAvailable()) {
         return;
     }
 
@@ -1675,9 +1678,9 @@ void PingTargetAction::initialAction()
     if (onlyOncePerInstance && pingedTargets.contains(currentTarget->agent_id)) return;
     pingedTargets.insert(currentTarget->agent_id);
     
-    GW::GameThread::Enqueue([ping, id = currentTarget->agent_id]() GWCA_SAFE_POINT 
+    GW::GameThread::Enqueue([id = currentTarget->agent_id]() GWCA_SAFE_POINT 
     {
-        ping(GW::CallTargetType::AttackingOrTargetting, id);
+        SendPing(GW::CallTargetType::AttackingOrTargetting, id);
     });
 }
 void PingTargetAction::drawSettings()
@@ -2258,6 +2261,11 @@ bool IsKeyboardMoveAvailable()
 {
     return SideWalkFunction() != nullptr;
 }
+
+GWCA_GAME_THREAD void SendSideWalk(float* position, float* direction, const float distance, const int forwardsFlag, const int sideWaysFlag, const uint32_t unknown)
+{
+    if (const auto sideWalk = SideWalkFunction()) sideWalk(position, direction, distance, forwardsFlag, sideWaysFlag, unknown);
+}
 void KeyboardMoveAction::initialAction()
 {
     Action::initialAction();
@@ -2265,18 +2273,17 @@ void KeyboardMoveAction::initialAction()
     const auto player = GW::Agents::GetControlledCharacter();
     if (!player || GW::GetDistance(player->pos, targetPosition) < 5.f) return;
 
-    const auto sideWalk = SideWalkFunction();
-    if (!sideWalk) 
+    if (!IsKeyboardMoveAvailable()) 
     {
         return;
     }
     startedWalking = false;
 
-    GW::GameThread::Enqueue([sideWalk, playerPos = player->pos, direction = targetPosition - player->pos, movementDirection = movementDirection]() GWCA_SAFE_POINT mutable {
+    GW::GameThread::Enqueue([playerPos = player->pos, direction = targetPosition - player->pos, movementDirection = movementDirection]() GWCA_SAFE_POINT mutable {
         auto normalizedDirection = GW::Normalize(direction);
         const int forwardsFlag = movementDirection == MovementDirection::Backwards ? -1 : 0;
         const int sideWaysFlag = movementDirection == MovementDirection::Right ? 1 : (movementDirection == MovementDirection::Left ? -1 : 0);
-        sideWalk(reinterpret_cast<float*>(&playerPos), reinterpret_cast<float*>(&normalizedDirection), std::min(GW::GetNorm(direction), 1000.f), forwardsFlag, sideWaysFlag, 1);
+        SendSideWalk(reinterpret_cast<float*>(&playerPos), reinterpret_cast<float*>(&normalizedDirection), std::min(GW::GetNorm(direction), 1000.f), forwardsFlag, sideWaysFlag, 1);
     });
 }
 
@@ -2290,12 +2297,11 @@ ActionStatus KeyboardMoveAction::isComplete() const
 
     if (GW::GetDistance(player->pos, targetPosition) < 5.f || (!isMoving && startedWalking)) 
     {
-        const auto sideWalk = SideWalkFunction();
-        if (sideWalk) GW::GameThread::Enqueue([sideWalk, playerPos = player->pos, direction = targetPosition - player->pos, movementDirection = movementDirection]() GWCA_SAFE_POINT mutable {
+        if (IsKeyboardMoveAvailable()) GW::GameThread::Enqueue([playerPos = player->pos, direction = targetPosition - player->pos, movementDirection = movementDirection]() GWCA_SAFE_POINT mutable {
             auto normalizedDirection = GW::Normalize(direction);
             const int forwardsFlag = movementDirection == MovementDirection::Backwards ? -1 : 0;
             const int sideWaysFlag = movementDirection == MovementDirection::Right ? 1 : (movementDirection == MovementDirection::Left ? -1 : 0);
-            sideWalk(reinterpret_cast<float*>(&playerPos), reinterpret_cast<float*>(&normalizedDirection), std::min(GW::GetNorm(direction), 1000.f), forwardsFlag, sideWaysFlag, 1);
+            SendSideWalk(reinterpret_cast<float*>(&playerPos), reinterpret_cast<float*>(&normalizedDirection), std::min(GW::GetNorm(direction), 1000.f), forwardsFlag, sideWaysFlag, 1);
         });
         return ActionStatus::Complete;
     }

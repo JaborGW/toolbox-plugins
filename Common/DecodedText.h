@@ -9,6 +9,7 @@
 #include <GWCA/stdlib/GameThreadMgr.h>
 #include <GWCA/stdlib/SkillbarMgr.h>
 #include <GWCA/stdlib/UIMgr.h>
+#include <GwcaContracts.h>
 
 #include <array>
 #include <cstdint>

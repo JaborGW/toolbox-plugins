@@ -24,7 +24,7 @@ namespace {
         return lhs.x * rhs.y - lhs.y * rhs.x;
     }
 
-    PathingResult CanPathTo(const PathPoint& from, const PathPoint& to)
+    GWCA_GAME_THREAD PathingResult CanPathTo(const PathPoint& from, const PathPoint& to)
     {
         if (!FindPath_Func) {
             return PathingResult::Unknown;

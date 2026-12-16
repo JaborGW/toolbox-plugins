@@ -2,6 +2,8 @@
 
 #include "ServerPosition.h"
 
+#include <GwcaContracts.h>
+
 #include <cstdint>
 #include <optional>
 
@@ -33,5 +35,5 @@ namespace Resync {
     [[nodiscard]] bool IsAvailable();
     void Request(Trigger trigger);
 
-    std::optional<Result> Update(const ServerPosition::Estimate& estimate, const AutomaticSettings& automatic);
+    std::optional<Result> Update(const ServerPosition::Estimate& estimate, const AutomaticSettings& automatic) GWCA_GAME_THREAD;
 }

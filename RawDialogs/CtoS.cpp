@@ -4,6 +4,7 @@
 
 #include <GamePatterns.h>
 #include <GWCA/stdlib/GameThreadMgr.h>
+#include <GwcaContracts.h>
 
 #include <cstring>
 #include <Windows.h>
@@ -19,7 +20,7 @@ namespace {
     uintptr_t game_server_object_address = 0;
     CtoS::Opcodes opcodes;
 
-    void SendNow(const std::vector<uint32_t>& packet)
+    GWCA_GAME_THREAD void SendNow(const std::vector<uint32_t>& packet)
     {
         SendPacket_Func(*reinterpret_cast<uint32_t*>(game_server_object_address), static_cast<uint32_t>(packet.size() * sizeof(uint32_t)), const_cast<uint32_t*>(packet.data()));
     }
@@ -76,10 +77,11 @@ namespace CtoS {
         }
         std::vector<uint32_t> copy(packet);
         if (GW::GameThread::IsInGameThread()) {
+            GW::GameThread::AssertOnGameThread();
             SendNow(copy);
             return true;
         }
-        GW::GameThread::Enqueue([copy = std::move(copy)] {
+        GW::GameThread::Enqueue([copy = std::move(copy)]() GWCA_SAFE_POINT {
             SendNow(copy);
         });
         return true;

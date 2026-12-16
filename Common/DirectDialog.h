@@ -5,6 +5,7 @@
 #include <GWCA/Managers/AgentMgr.h>
 #include <GWCA/stdlib/GameThreadMgr.h>
 #include <GWCA/stdlib/UIMgr.h>
+#include <GwcaContracts.h>
 
 #include <atomic>
 #include <chrono>
@@ -27,6 +28,13 @@ namespace DirectDialog {
         return function;
     }
 
+    GWCA_GAME_THREAD inline void SendNow(const uint32_t dialog_id)
+    {
+        if (const auto send = SendAgentDialogFunction()) {
+            send(dialog_id);
+        }
+    }
+
     // The server only accepts taking a quest or its reward after the matching enquiry in the same conversation.
     inline std::optional<uint32_t> QuestEnquiry(const uint32_t dialog_id)
     {
@@ -47,15 +55,15 @@ namespace DirectDialog {
     // The game function reads per-thread game state, so it must run on the game thread; UI code calls this from the render hook.
     inline bool Send(const uint32_t dialog_id)
     {
-        const auto send = SendAgentDialogFunction();
-        if (!send) {
+        if (!SendAgentDialogFunction()) {
             return false;
         }
         if (GW::GameThread::IsInGameThread()) {
-            send(dialog_id);
+            GW::GameThread::AssertOnGameThread();
+            SendNow(dialog_id);
         }
         else {
-            GW::GameThread::Enqueue([send, dialog_id] { send(dialog_id); });
+            GW::GameThread::Enqueue([dialog_id]() GWCA_SAFE_POINT { SendNow(dialog_id); });
         }
         return true;
     }
