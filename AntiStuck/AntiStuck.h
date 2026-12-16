@@ -20,9 +20,6 @@ public:
     void Terminate() override;
     void Update(float) GWCA_SAFE_POINT override;
     void Draw(IDirect3DDevice9* device) override;
-#ifndef NDEBUG
-    bool WndProc(UINT message, WPARAM wparam, LPARAM lparam) override;
-#endif
 
     void LoadSettings(const wchar_t* folder) override;
     void SaveSettings(const wchar_t* folder) override;

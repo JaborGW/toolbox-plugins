@@ -15,21 +15,18 @@
 #include <imgui.h>
 
 #include <algorithm>
-#include <format>
 #include <string>
 
 #ifndef NDEBUG
 #include "Recording.h"
 
-#include <Hotkeys.h>
-
 #include <GWCA/Managers/GameThreadMgr.h>
-#include <GWCA/Managers/MemoryMgr.h>
 
 #include <Windows.h>
 #include <shellapi.h>
 
 #include <filesystem>
+#include <format>
 #endif
 
 DLLAPI ToolboxPlugin* ToolboxPluginInstance()
@@ -40,7 +37,7 @@ DLLAPI ToolboxPlugin* ToolboxPluginInstance()
 
 namespace {
     constexpr auto chat_sender = L"Anti-Stuck";
-    constexpr float marker_radius = 40.f;
+    constexpr float marker_radius = 30.f;
     constexpr float small_gap = 40.f;
     constexpr float large_gap = 100.f;
     constexpr float default_show_distance = 100.f;
@@ -71,7 +68,15 @@ namespace {
         }
         const auto color = ImGui::ColorConvertFloat4ToU32(GapColor(estimate.offset));
         WorldRenderer::AddCircle(estimate.server, marker_radius, color, false);
-        WorldRenderer::SetPolyline({estimate.client, estimate.server}, color);
+        if (estimate.offset > marker_radius) {
+            const auto towards_client = marker_radius / estimate.offset;
+            const GW::GamePos ring_edge{estimate.server.x + (estimate.client.x - estimate.server.x) * towards_client,
+                estimate.server.y + (estimate.client.y - estimate.server.y) * towards_client, estimate.server.zplane};
+            WorldRenderer::SetPolyline({estimate.client, ring_edge}, color);
+        }
+        else {
+            WorldRenderer::ClearPolyline();
+        }
         WorldRenderer::Draw(device);
     }
 
@@ -81,23 +86,6 @@ namespace {
     }
 
 #ifndef NDEBUG
-    void DrawHotkey(const char* label, Hotkeys::Hotkey& hotkey)
-    {
-        ImGui::PushID(label);
-        ImGui::Text("%s", label);
-        ImGui::SameLine(160.f);
-        Hotkeys::DrawSelector(hotkey, 120.f);
-        if (hotkey.key) {
-            ImGui::SameLine();
-            if (ImGui::Button("Clear")) {
-                hotkey = {};
-            }
-        }
-        ImGui::PopID();
-    }
-
-    Hotkeys::Hotkey toggle_recording_hotkey;
-    Hotkeys::Hotkey mark_hotkey;
     bool show_debug_window = true;
     std::filesystem::path recordings_folder;
     std::string plugin_version;
@@ -137,16 +125,6 @@ namespace {
         PluginChat::Write(chat_sender, std::format(L"Saved {} ({}, {})", stats.file_name, FormatDuration(stats.seconds), FormatSize(Recording::GetStats().bytes)));
     }
 
-    void ToggleRecording()
-    {
-        if (Recording::IsRecording()) {
-            StopRecording();
-        }
-        else {
-            StartRecording();
-        }
-    }
-
     void AddMark(const int64_t timestamp, const std::string& note)
     {
         const auto index = Recording::Mark(timestamp, note);
@@ -167,7 +145,12 @@ namespace {
     {
         const auto action = argc < 2 ? std::wstring() : PluginUtils::ToLower(std::wstring(argv[1]));
         if (action.empty()) {
-            ToggleRecording();
+            if (Recording::IsRecording()) {
+                StopRecording();
+            }
+            else {
+                StartRecording();
+            }
         }
         else if (action == L"start") {
             StartRecording();
@@ -247,15 +230,10 @@ namespace {
 #ifndef NDEBUG
         MarkResync(result);
 #endif
-        if (result.trigger == Resync::Trigger::Automatic) {
+        if (result.trigger == Resync::Trigger::Automatic || result.performed) {
             return;
         }
-        if (!result.performed) {
-            PluginChat::Write(chat_sender, Resync::IsAvailable() ? L"Can't resync right now." : L"Resyncing isn't available in this game client.");
-            return;
-        }
-        PluginChat::Write(chat_sender, std::format(L"Resynced: you were {:.0f} units from where the server had you.{}", result.gap_before,
-            result.gave_up_waiting ? L" Your character may stop; move again to continue." : L""));
+        PluginChat::Write(chat_sender, Resync::IsAvailable() ? L"Can't resync right now." : L"Resyncing isn't available in this game client.");
     }
 }
 
@@ -316,24 +294,6 @@ void AntiStuck::Draw(IDirect3DDevice9* device)
 #endif
 }
 
-#ifndef NDEBUG
-bool AntiStuck::WndProc(const UINT message, const WPARAM wparam, const LPARAM lparam)
-{
-    if (GW::Chat::GetIsTyping() || GW::MemoryMgr::GetGWWindowHandle() != GetActiveWindow()) {
-        return false;
-    }
-    if (Hotkeys::IsTriggered(toggle_recording_hotkey, message, wparam, lparam)) {
-        OnGameThread(ToggleRecording);
-        return true;
-    }
-    if (Hotkeys::IsTriggered(mark_hotkey, message, wparam, lparam)) {
-        AddMark(Recording::Now(), {});
-        return true;
-    }
-    return false;
-}
-#endif
-
 void AntiStuck::LoadSettings(const wchar_t* folder)
 {
     SpeedrunPlugin::LoadSettings(folder);
@@ -345,10 +305,6 @@ void AntiStuck::LoadSettings(const wchar_t* folder)
     automatic.distance = std::clamp(automatic.distance, Resync::minimum_automatic_distance, max_automatic_distance);
 #ifndef NDEBUG
     recordings_folder = std::filesystem::path(folder) / L"StuckRecordings";
-    LoadSetting("toggleRecordingKey", toggle_recording_hotkey.key);
-    LoadSetting("toggleRecordingMod", toggle_recording_hotkey.modifier);
-    LoadSetting("markKey", mark_hotkey.key);
-    LoadSetting("markMod", mark_hotkey.modifier);
     LoadSetting("showDebugWindow", show_debug_window);
 #endif
 }
@@ -360,10 +316,6 @@ void AntiStuck::SaveSettings(const wchar_t* folder)
     SaveSetting("autoResync", automatic.enabled);
     SaveSetting("autoResyncDistance", automatic.distance);
 #ifndef NDEBUG
-    SaveSetting("toggleRecordingKey", toggle_recording_hotkey.key);
-    SaveSetting("toggleRecordingMod", toggle_recording_hotkey.modifier);
-    SaveSetting("markKey", mark_hotkey.key);
-    SaveSetting("markMod", mark_hotkey.modifier);
     SaveSetting("showDebugWindow", show_debug_window);
 #endif
     SpeedrunPlugin::SaveSettings(folder);
@@ -392,9 +344,7 @@ void AntiStuck::DrawPluginSettings()
     ImGui::Separator();
     ImGui::TextDisabled("Debug build");
     ImGui::Checkbox("Show the debug window", &show_debug_window);
-    DrawHotkey("Start/stop recording", toggle_recording_hotkey);
-    DrawHotkey("Mark", mark_hotkey);
-    ImGui::TextDisabled("Chat: /stuckrec [start|stop|mark [note]]");
+    ImGui::TextDisabled("Chat: /stuckrec [start|stop|mark [note]]. For a key, bind it with a GWToolbox chat hotkey.");
     ImGui::TextDisabled("Recordings go to %s", PluginUtils::WStringToString(recordings_folder.wstring()).c_str());
 #endif
 }
