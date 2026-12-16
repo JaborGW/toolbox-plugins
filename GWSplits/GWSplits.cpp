@@ -69,6 +69,7 @@ namespace {
     constexpr auto white = ImVec4{1.f, 1.f, 1.f, 1.f};
     constexpr auto currentSplitColor = ImVec4{0.3725f, 0.3961f, 0.7529f, 0.6f};
     std::wstring settingsFolder;
+    float fittedHeight = 0.f;
 
     std::chrono::steady_clock::time_point instanceStart;
 
@@ -207,7 +208,7 @@ namespace {
     }
     void rightAlignedText(const std::string& s)
     {
-        auto posX = (ImGui::GetCursorPosX() + ImGui::GetColumnWidth() - ImGui::CalcTextSize(s.c_str()).x - ImGui::GetScrollX() - 2 * ImGui::GetStyle().ItemSpacing.x);
+        const auto posX = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(s.c_str()).x;
         if (posX > ImGui::GetCursorPosX()) ImGui::SetCursorPosX(posX);
         ImGui::TextUnformatted(s.c_str());
     }
@@ -694,8 +695,11 @@ void GWSplits::Draw(IDirect3DDevice9* pDevice)
     auto& currentSplits = currentRun->splits;
     auto currentSplitIt = std::ranges::find_if(currentSplits, [](const Split& split) { return !split.completed; });
 
+    if (fittedHeight > 0.f) {
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0.f, fittedHeight), ImVec2(FLT_MAX, fittedHeight));
+    }
     ImGui::SetNextWindowSize(ImVec2(100, 0), ImGuiCond_FirstUseEver);
-    if (ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags())) {
+    if (ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags(ImGuiWindowFlags_NoScrollbar))) {
         ImGui::PushFont(FontLoader::GetFont(), static_cast<float>(FontLoader::font_sizes[fontSizeIndex]));
         if (!settingsFolder.empty() && !isCurrentRunTracked)
         {
@@ -723,7 +727,7 @@ void GWSplits::Draw(IDirect3DDevice9* pDevice)
             ImGui::TextUnformatted(currentRun->topText.c_str());
             ImGui::Separator();
         }
-        if (ImGui::BeginTable("tablename", 3, ImGuiTableFlags_RowBg)) {
+        if (ImGui::BeginTable("tablename", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX)) {
             ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch);
             ImGui::TableSetupColumn("Relative", ImGuiTableColumnFlags_WidthFixed);
             ImGui::TableSetupColumn("Tracked", ImGuiTableColumnFlags_WidthFixed);
@@ -770,21 +774,20 @@ void GWSplits::Draw(IDirect3DDevice9* pDevice)
                         auto message = replacePlaceholders(splitMessage, std::move(variables));
                         GW::GameThread::Enqueue([message = std::move(message)]() GWCA_SAFE_POINT { GW::Chat::SendChat('#', message.c_str()); });
                     }
+                    ImGui::SameLine(0.f, 0.f);
                 }
 
                 if (&split == currentSplit) {
                     ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, ImGui::GetColorU32(currentSplitColor));
                 }
 
-                ImGui::TableSetColumnIndex(0);
-                ImGui::SameLine();
                 ImGui::TextUnformatted(split.name.c_str());
                 ImGui::TableNextColumn();
 
                 if (split.completed) {
                     const auto timeDiff = split.currentTime - split.trackedTime;
                     ImGui::PushStyleColor(ImGuiCol_Text, getTimerColor(timeDiff, split.isPB));
-                    ImGui::TextUnformatted(timeToString(timeDiff, ToStringStyle::SecondsCentiseconds).c_str());
+                    rightAlignedText(timeToString(timeDiff, ToStringStyle::SecondsCentiseconds));
                     ImGui::PopStyleColor();
                 }
                 else if (isCurrentRunTracked && &split == currentSplit) {
@@ -798,13 +801,13 @@ void GWSplits::Draw(IDirect3DDevice9* pDevice)
                             lastSegmentColor = getTimerColor(timeDiff, false);
                         }
                         ImGui::PushStyleColor(ImGuiCol_Text, getTimerColor(timeDiff, split.isPB));
-                        ImGui::TextUnformatted(timeToString(timeDiff, ToStringStyle::SecondsCentiseconds).c_str());
+                        rightAlignedText(timeToString(timeDiff, ToStringStyle::SecondsCentiseconds));
                         ImGui::PopStyleColor();
                     }
                 }
 
                 ImGui::TableNextColumn();
-                ImGui::TextUnformatted(timeToString(split.trackedTime).c_str());
+                rightAlignedText(timeToString(split.trackedTime));
 
                 if (split.completed) {
                     ImGui::PopID();
@@ -815,46 +818,56 @@ void GWSplits::Draw(IDirect3DDevice9* pDevice)
             ImGui::EndTable();
         }
 
-        if (showRunTime || showSegmentTime)
+        if (showRunTime || showSegmentTime) {
             ImGui::Separator();
-        if (showRunTime)
-        {
-            ImGui::PushFont(FontLoader::GetFont(), static_cast<float>(FontLoader::font_sizes[fontSizeIndex + 2]));
-            ImGui::PushStyleColor(ImGuiCol_Text, lastSegmentColor);
-            rightAlignedText(timeToString(runTime));
-            ImGui::PopStyleColor();
-            ImGui::PopFont();
-        }
-        if (showSegmentTime)
-        {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertFloat4ToU32(grey));
-            rightAlignedText(timeToString(segmentTime));
-            ImGui::PopStyleColor();
+            if (ImGui::BeginTable("timers", 1, ImGuiTableFlags_PadOuterX)) {
+                if (showRunTime) {
+                    ImGui::TableNextColumn();
+                    ImGui::PushFont(FontLoader::GetFont(), static_cast<float>(FontLoader::font_sizes[fontSizeIndex + 2]));
+                    ImGui::PushStyleColor(ImGuiCol_Text, lastSegmentColor);
+                    rightAlignedText(timeToString(runTime));
+                    ImGui::PopStyleColor();
+                    ImGui::PopFont();
+                }
+                if (showSegmentTime) {
+                    ImGui::TableNextColumn();
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertFloat4ToU32(grey));
+                    rightAlignedText(timeToString(segmentTime));
+                    ImGui::PopStyleColor();
+                }
+                ImGui::EndTable();
+            }
         }
 
-        if (showBestPossibleTime || showSumOfBest || showLastSegment)
+        if (showBestPossibleTime || showSumOfBest || showLastSegment) {
             ImGui::Separator();
-        if (showBestPossibleTime)
-        {
-            
-            ImGui::Text("Best possible time:");
-            ImGui::SameLine();
-            rightAlignedText(timeToString(bestPossibleTime));
+            if (ImGui::BeginTable("totals", 2, ImGuiTableFlags_PadOuterX)) {
+                ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthStretch);
+                ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthFixed);
+                if (showBestPossibleTime) {
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted("Best possible time:");
+                    ImGui::TableNextColumn();
+                    rightAlignedText(timeToString(bestPossibleTime));
+                }
+                if (showSumOfBest) {
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted("Sum of best:");
+                    ImGui::TableNextColumn();
+                    rightAlignedText(timeToString(sumOfBest));
+                }
+                if (showLastSegment) {
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted("Last segment:");
+                    ImGui::TableNextColumn();
+                    ImGui::PushStyleColor(ImGuiCol_Text, getTimerColor(lastSegmentGain, false));
+                    rightAlignedText(timeToString(lastSegmentGain, ToStringStyle::SecondsMilliseconds));
+                    ImGui::PopStyleColor();
+                }
+                ImGui::EndTable();
+            }
         }
-        if (showSumOfBest)
-        {
-            ImGui::Text("Sum of best segments:");
-            ImGui::SameLine();
-            rightAlignedText(timeToString(sumOfBest));
-        }
-        if (showLastSegment)
-        {
-            ImGui::Text("Last segment:");
-            ImGui::SameLine();
-            ImGui::PushStyleColor(ImGuiCol_Text, getTimerColor(lastSegmentGain, false));
-            rightAlignedText(timeToString(lastSegmentGain, ToStringStyle::SecondsMilliseconds));
-            ImGui::PopStyleColor();
-        }
+        fittedHeight = ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y + ImGui::GetStyle().WindowPadding.y;
         ImGui::PopFont();
     }
     ImGui::End();
