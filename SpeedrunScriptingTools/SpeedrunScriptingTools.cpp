@@ -1127,7 +1127,7 @@ bool SpeedrunScriptingTools::triggerScripts(Trigger triggerType, std::function<b
 
 void SpeedrunScriptingTools::SignalTerminate()
 {
-
+    clear();
     InstanceInfo::getInstance().terminate();
     QuestInfo::getInstance().terminate();
 
