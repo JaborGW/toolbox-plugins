@@ -61,6 +61,8 @@ macro(add_speedrun_plugin PLUGIN)
     target_link_libraries(${PLUGIN} PRIVATE plugin_base)
     set_target_properties(${PLUGIN} PROPERTIES PREFIX "" FOLDER "plugins/")
     target_link_libraries(${PLUGIN} PRIVATE speedrun_plugin_common)
+    # The toolbox turns format checks off, but plugins print user-written text (split names) through printf-style ImGui calls.
+    target_compile_options(${PLUGIN} PRIVATE -Wformat -Wformat-security -Werror=format -Werror=format-security)
 endmacro()
 
 add_speedrun_plugin(AgentPopTimer)

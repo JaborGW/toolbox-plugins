@@ -209,7 +209,7 @@ namespace {
     {
         auto posX = (ImGui::GetCursorPosX() + ImGui::GetColumnWidth() - ImGui::CalcTextSize(s.c_str()).x - ImGui::GetScrollX() - 2 * ImGui::GetStyle().ItemSpacing.x);
         if (posX > ImGui::GetCursorPosX()) ImGui::SetCursorPosX(posX);
-        ImGui::Text(s.c_str());
+        ImGui::TextUnformatted(s.c_str());
     }
     auto mix(ImVec4 a, ImVec4 b, float aNess)
     {
@@ -720,7 +720,7 @@ void GWSplits::Draw(IDirect3DDevice9* pDevice)
 
         if (!currentRun->topText.empty()) {
             ImGui::SetCursorPosX((ImGui::GetWindowSize().x - ImGui::CalcTextSize(currentRun->topText.c_str()).x) * 0.5f);
-            ImGui::Text(currentRun->topText.c_str());
+            ImGui::TextUnformatted(currentRun->topText.c_str());
             ImGui::Separator();
         }
         if (ImGui::BeginTable("tablename", 3, ImGuiTableFlags_RowBg)) {
@@ -778,13 +778,13 @@ void GWSplits::Draw(IDirect3DDevice9* pDevice)
 
                 ImGui::TableSetColumnIndex(0);
                 ImGui::SameLine();
-                ImGui::Text(split.name.c_str());
+                ImGui::TextUnformatted(split.name.c_str());
                 ImGui::TableNextColumn();
 
                 if (split.completed) {
                     const auto timeDiff = split.currentTime - split.trackedTime;
                     ImGui::PushStyleColor(ImGuiCol_Text, getTimerColor(timeDiff, split.isPB));
-                    ImGui::Text(timeToString(timeDiff, ToStringStyle::SecondsCentiseconds).c_str());
+                    ImGui::TextUnformatted(timeToString(timeDiff, ToStringStyle::SecondsCentiseconds).c_str());
                     ImGui::PopStyleColor();
                 }
                 else if (isCurrentRunTracked && &split == currentSplit) {
@@ -798,13 +798,13 @@ void GWSplits::Draw(IDirect3DDevice9* pDevice)
                             lastSegmentColor = getTimerColor(timeDiff, false);
                         }
                         ImGui::PushStyleColor(ImGuiCol_Text, getTimerColor(timeDiff, split.isPB));
-                        ImGui::Text(timeToString(timeDiff, ToStringStyle::SecondsCentiseconds).c_str());
+                        ImGui::TextUnformatted(timeToString(timeDiff, ToStringStyle::SecondsCentiseconds).c_str());
                         ImGui::PopStyleColor();
                     }
                 }
 
                 ImGui::TableNextColumn();
-                ImGui::Text(timeToString(split.trackedTime).c_str());
+                ImGui::TextUnformatted(timeToString(split.trackedTime).c_str());
 
                 if (split.completed) {
                     ImGui::PopID();

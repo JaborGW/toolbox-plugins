@@ -1016,7 +1016,8 @@ void drawTriggerSelector(Trigger& trigger, TriggerData& triggerData, [[maybe_unu
         }
     }
     else {
-        ImGui::Text(toString(trigger).data());
+        const auto triggerName = toString(trigger);
+        ImGui::TextUnformatted(triggerName.data(), triggerName.data() + triggerName.size());
         ImGui::SameLine();
         if (ImGui::Button("X", ImVec2(20.f, 0))) {
             trigger = Trigger::None;

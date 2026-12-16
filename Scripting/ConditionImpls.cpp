@@ -1605,7 +1605,7 @@ bool ToggleCondition::drawSettings()
         bool deleteCondition = false;
         
         ImGui::Bullet();
-        ImGui::Text(text);
+        ImGui::TextUnformatted(text);
         
         ImGui::SameLine();
         if (cond) 
