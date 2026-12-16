@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <mutex>
 #include <optional>
@@ -31,12 +32,11 @@ namespace {
         int64_t since = 0;
     };
 
-    // AgentMovement fields GWCA doesn't map, identified by comparing two clients' recordings of the same character.
-    constexpr size_t base_speed_offset = 0x5C;
-    constexpr size_t speed_factor_offset = 0x60;
-    constexpr size_t position_at_update_offset = 0x68;
-    constexpr size_t destination_offset = 0x88;
-    constexpr size_t required_bytes = destination_offset + sizeof(Point);
+    constexpr size_t max_speed_offset = offsetof(GW::AgentMovement, max_speed);
+    constexpr size_t speed_modifier_offset = offsetof(GW::AgentMovement, speed_modifier);
+    constexpr size_t segment_start_offset = offsetof(GW::AgentMovement, segment_start);
+    constexpr size_t segment_end_offset = offsetof(GW::AgentMovement, segment_end);
+    constexpr size_t required_bytes = segment_end_offset + sizeof(Point);
     constexpr double update_follows_packet_within_seconds = 0.1;
     constexpr uint32_t movement_headers[] = {GAME_SMSG_AGENT_MOVE_TO_POINT, GAME_SMSG_AGENT_STOP_MOVING, GAME_SMSG_AGENT_UPDATE_POSITION};
 
@@ -106,14 +106,14 @@ namespace {
 
     float ServerSpeed(const uint8_t* movement, const GW::AgentLiving& own)
     {
-        const auto speed = ReadFloat(movement + base_speed_offset) * ReadFloat(movement + speed_factor_offset);
+        const auto speed = ReadFloat(movement + max_speed_offset) * ReadFloat(movement + speed_modifier_offset);
         return std::isfinite(speed) && speed > 0 ? speed : std::hypot(own.move_x, own.move_y);
     }
 
     std::optional<Point> EstimateServerPoint(const uint8_t* movement, const GW::AgentLiving& own, const int64_t now, bool& moving)
     {
-        const auto start = ReadPoint(movement + position_at_update_offset);
-        const auto destination = ReadPoint(movement + destination_offset);
+        const auto start = ReadPoint(movement + segment_start_offset);
+        const auto destination = ReadPoint(movement + segment_end_offset);
         if (!segment || segment->start != start || segment->destination != destination) {
             const auto follows_packet = last_move && Timing::SecondsBetween(last_move, now) <= update_follows_packet_within_seconds;
             segment = Segment{start, destination, follows_packet ? last_move : now};

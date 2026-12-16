@@ -7,12 +7,9 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 
-// The engine keeps two records per agent: the server mirror in agent_movement and the client's prediction in agent_array1,
-// each with its own clock; the server mirror's clock is not mapped by GWCA.
-inline constexpr size_t server_mirror_clock_offset = 0x148;
-
+// The engine keeps two records per agent: the server mirror in agent_movement (clock server_timer) and the client's
+// prediction in agent_array1 (clock instance_timer).
 inline const uint8_t* MovementRecord(const uint32_t agent_id, const size_t bytes)
 {
     const auto context = GW::GetAgentContext();
@@ -44,8 +41,5 @@ inline EngineClocks ReadEngineClocks()
     if (!context) {
         return {};
     }
-    EngineClocks clocks;
-    std::memcpy(&clocks.server_mirror, reinterpret_cast<const uint8_t*>(context) + server_mirror_clock_offset, sizeof(clocks.server_mirror));
-    clocks.prediction = context->instance_timer;
-    return clocks;
+    return {.server_mirror = context->server_timer, .prediction = context->instance_timer};
 }

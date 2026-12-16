@@ -10,13 +10,14 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstddef>
 #include <cstring>
 
 namespace {
     using ResyncAll_pt = void(__cdecl*)();
 
     constexpr double max_wait_seconds = 0.5;
-    constexpr size_t mirror_stop_time_offset = 0x48;
+    constexpr size_t mirror_stop_time_offset = offsetof(GW::AgentMovement, stop_time);
 
     ResyncAll_pt resync_all = nullptr;
     std::atomic<int64_t> requested_at = 0;
