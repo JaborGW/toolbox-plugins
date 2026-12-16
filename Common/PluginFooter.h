@@ -9,7 +9,9 @@ namespace PluginFooter {
     inline void Draw(const char* version)
     {
         constexpr auto discord_invite_link = "https://discord.gg/ZpKzer4dK9";
-        ImGui::Text("Version %s. For new releases, feature requests and bug reports check out", version);
+        // Empty for a final release.
+        constexpr auto release_candidate = "-rc1";
+        ImGui::Text("Version %s%s. For new releases, feature requests and bug reports check out", version, release_candidate);
         ImGui::SameLine();
         ImGui::TextColored(ImColor{102, 187, 238, 255}, "%s", discord_invite_link);
         if (ImGui::IsItemClicked()) {
