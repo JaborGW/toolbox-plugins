@@ -36,6 +36,7 @@ namespace GamePatterns {
     }};
     constexpr Assertion SendPacket{"CtoS SendPacket", "MsgConn.cpp", "bytes >= sizeof(dword)"};
     constexpr Assertion GameServerObject{"CtoS game server object", "GcGameCmd.cpp", "No valid case for switch variable 'code'"};
+    constexpr Anchor StoCGameServerUse{"\x75\x04\x33\xc0\x5d\xc3\x8b\x41\x08\xa8\x01\x75", "xxxxxxxxxxxx"};
 
     constexpr uint32_t interact_gadget_after_send_dialog = 0x16;
     constexpr uint32_t send_signpost_dialog_after_send_dialog = 0x18;
@@ -170,6 +171,20 @@ namespace GamePatterns {
             }
         }
         return 0;
+    }
+
+    // The StoC server (its codec holds the packet templates) is a different global, loaded by `mov ecx, [global]; test ecx, ecx` before the anchor.
+    inline uintptr_t FindStoCGameServer()
+    {
+        const auto use = FindUnique(StoCGameServerUse);
+        if (use <= 8 || !IsReadable(reinterpret_cast<const void*>(use - 8), 8)) {
+            return 0;
+        }
+        const auto load = reinterpret_cast<const uint8_t*>(use - 8);
+        if (load[0] != 0x8B || load[1] != 0x0D || load[6] != 0x85 || load[7] != 0xC9) {
+            return 0;
+        }
+        return ReadDword(load + 2);
     }
 
     // The game's own SendAgentDialog tail-calls its sender stub after `pop ebp`; its first bytes may already be a hook's jump.

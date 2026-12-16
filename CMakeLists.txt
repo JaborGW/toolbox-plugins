@@ -90,6 +90,7 @@ target_compile_options(SpeedrunScriptingTools PRIVATE ${GWTB_EXCEPTIONS})
 add_speedrun_plugin(SkinChanger)
 target_link_libraries(SkinChanger PRIVATE speedrun_imgui_stdlib)
 add_speedrun_plugin(Slowload)
+add_speedrun_plugin(StuckRecorder)
 add_speedrun_plugin(TargetEverything)
 
 add_executable(speedrun_pattern_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/PatternTests.cpp")

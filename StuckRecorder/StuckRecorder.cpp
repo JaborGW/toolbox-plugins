@@ -1,0 +1,243 @@
+#include "StuckRecorder.h"
+
+#include "Recording.h"
+
+#include <Hotkeys.h>
+#include <PluginChat.h>
+#include <PluginUtils.h>
+
+#include <GWCA/Managers/ChatMgr.h>
+#include <GWCA/Managers/GameThreadMgr.h>
+#include <GWCA/Managers/MemoryMgr.h>
+#include <GWCA/Utilities/Hook.h>
+
+#include <Windows.h>
+#include <shellapi.h>
+
+#include <imgui.h>
+
+#include <filesystem>
+#include <format>
+#include <string>
+
+DLLAPI ToolboxPlugin* ToolboxPluginInstance()
+{
+    static StuckRecorder instance;
+    return &instance;
+}
+
+namespace {
+    constexpr auto chat_sender = L"Stuck Recorder";
+
+    Hotkeys::Hotkey toggle_hotkey;
+    Hotkeys::Hotkey mark_hotkey;
+    std::filesystem::path recordings_folder;
+    std::string plugin_version;
+    GW::HookEntry command_entry;
+
+    std::wstring FormatDuration(const double seconds)
+    {
+        const auto whole = static_cast<int>(seconds);
+        return std::format(L"{:02}:{:02}", whole / 60, whole % 60);
+    }
+
+    std::wstring FormatSize(const uint64_t bytes)
+    {
+        return std::format(L"{:.1f} MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
+    }
+
+    void StartRecording()
+    {
+        if (Recording::IsRecording()) {
+            return;
+        }
+        const auto path = Recording::Start(recordings_folder, plugin_version);
+        if (path.empty()) {
+            PluginChat::Write(chat_sender, L"Could not create a recording file in " + recordings_folder.wstring());
+            return;
+        }
+        PluginChat::Write(chat_sender, L"Recording to " + path.filename().wstring());
+    }
+
+    void StopRecording()
+    {
+        if (!Recording::IsRecording()) {
+            return;
+        }
+        const auto stats = Recording::GetStats();
+        Recording::Stop();
+        PluginChat::Write(chat_sender, std::format(L"Saved {} ({}, {})", stats.file_name, FormatDuration(stats.seconds), FormatSize(Recording::GetStats().bytes)));
+    }
+
+    void ToggleRecording()
+    {
+        if (Recording::IsRecording()) {
+            StopRecording();
+        }
+        else {
+            StartRecording();
+        }
+    }
+
+    void AddMark(const int64_t timestamp, const std::string& note)
+    {
+        const auto index = Recording::Mark(timestamp, note);
+        if (index) {
+            PluginChat::Write(chat_sender, std::format(L"Mark {} at {}", index, FormatDuration(Recording::SecondsSinceStart(timestamp))));
+        }
+        else {
+            PluginChat::Write(chat_sender, L"Not recording, so no mark was set.");
+        }
+    }
+
+    void OnGameThread(void (*task)())
+    {
+        GW::GameThread::Enqueue([](void* context) { reinterpret_cast<void (*)()>(context)(); }, reinterpret_cast<void*>(task));
+    }
+
+    void __cdecl OnCommand(GW::HookStatus*, const wchar_t*, const int argc, const LPWSTR* argv)
+    {
+        const auto action = argc < 2 ? std::wstring() : PluginUtils::ToLower(std::wstring(argv[1]));
+        if (action.empty()) {
+            ToggleRecording();
+        }
+        else if (action == L"start") {
+            StartRecording();
+        }
+        else if (action == L"stop") {
+            StopRecording();
+        }
+        else if (action == L"mark") {
+            std::wstring note;
+            for (auto i = 2; i < argc; ++i) {
+                note += (note.empty() ? L"" : L" ") + std::wstring(argv[i]);
+            }
+            AddMark(Recording::Now(), PluginUtils::WStringToString(note));
+        }
+        else {
+            PluginChat::Write(chat_sender, L"Usage: /stuckrec [start|stop|mark [note]]. Without an argument it starts or stops a recording.");
+        }
+    }
+
+    void DrawHotkey(const char* label, Hotkeys::Hotkey& hotkey)
+    {
+        ImGui::PushID(label);
+        ImGui::Text("%s", label);
+        ImGui::SameLine(140.f);
+        Hotkeys::DrawSelector(hotkey, 120.f);
+        if (hotkey.key) {
+            ImGui::SameLine();
+            if (ImGui::Button("Clear")) {
+                hotkey = {};
+            }
+        }
+        ImGui::PopID();
+    }
+}
+
+void StuckRecorder::Initialize(ImGuiContext* ctx, const ImGuiAllocFns allocator_fns, const HMODULE toolbox_dll)
+{
+    SpeedrunPlugin::Initialize(ctx, allocator_fns, toolbox_dll);
+    plugin_version = Version();
+    Recording::Initialize();
+    GW::Chat::CreateCommand(&command_entry, L"stuckrec", OnCommand);
+}
+
+void StuckRecorder::SignalTerminate()
+{
+    GW::Chat::DeleteCommand(&command_entry, L"stuckrec");
+    Recording::Terminate();
+    SpeedrunPlugin::SignalTerminate();
+}
+
+void StuckRecorder::Update(float)
+{
+    Recording::Update();
+}
+
+void StuckRecorder::Draw(IDirect3DDevice9*)
+{
+    if (!GetVisiblePtr() || !*GetVisiblePtr()) {
+        return;
+    }
+    if (ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags(ImGuiWindowFlags_AlwaysAutoResize))) {
+        const auto stats = Recording::GetStats();
+        if (stats.recording) {
+            if (ImGui::Button(ICON_FA_STOP " Stop")) {
+                OnGameThread(StopRecording);
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(ICON_FA_MAP_MARKER_ALT " Mark")) {
+                AddMark(Recording::Now(), {});
+            }
+            ImGui::Text("Recording %s, %s, %u marks", PluginUtils::WStringToString(FormatDuration(stats.seconds)).c_str(),
+                PluginUtils::WStringToString(FormatSize(stats.bytes)).c_str(), stats.marks);
+            ImGui::TextDisabled("Server packets: %u, client packets: %u", stats.server_packets, stats.client_packets);
+        }
+        else if (ImGui::Button(ICON_FA_CIRCLE " Start recording")) {
+            OnGameThread(StartRecording);
+        }
+        if (!stats.file_name.empty()) {
+            ImGui::TextDisabled("%s%s", stats.recording ? "" : "Last: ", PluginUtils::WStringToString(stats.file_name).c_str());
+        }
+        if (ImGui::SmallButton("Open recordings folder")) {
+            std::error_code error;
+            std::filesystem::create_directories(recordings_folder, error);
+            ShellExecuteW(nullptr, L"open", recordings_folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        }
+    }
+    ImGui::End();
+}
+
+bool StuckRecorder::WndProc(const UINT message, const WPARAM wparam, const LPARAM lparam)
+{
+    if (GW::Chat::GetIsTyping() || GW::MemoryMgr::GetGWWindowHandle() != GetActiveWindow()) {
+        return false;
+    }
+    if (Hotkeys::IsTriggered(toggle_hotkey, message, wparam, lparam)) {
+        OnGameThread(ToggleRecording);
+        return true;
+    }
+    if (Hotkeys::IsTriggered(mark_hotkey, message, wparam, lparam)) {
+        AddMark(Recording::Now(), {});
+        return true;
+    }
+    return false;
+}
+
+void StuckRecorder::LoadSettings(const wchar_t* folder)
+{
+    SpeedrunPlugin::LoadSettings(folder);
+    recordings_folder = std::filesystem::path(folder) / L"StuckRecordings";
+    LoadSetting("toggleKey", toggle_hotkey.key);
+    LoadSetting("toggleMod", toggle_hotkey.modifier);
+    LoadSetting("markKey", mark_hotkey.key);
+    LoadSetting("markMod", mark_hotkey.modifier);
+}
+
+void StuckRecorder::SaveSettings(const wchar_t* folder)
+{
+    SaveSetting("toggleKey", toggle_hotkey.key);
+    SaveSetting("toggleMod", toggle_hotkey.modifier);
+    SaveSetting("markKey", mark_hotkey.key);
+    SaveSetting("markMod", mark_hotkey.modifier);
+    SpeedrunPlugin::SaveSettings(folder);
+}
+
+bool StuckRecorder::HasEmptySettings() const
+{
+    return HasDefaultWindowSettings() && !toggle_hotkey.key && !mark_hotkey.key;
+}
+
+void StuckRecorder::DrawPluginSettings()
+{
+    DrawHotkey("Start/stop recording", toggle_hotkey);
+    DrawHotkey("Mark", mark_hotkey);
+    ImGui::TextDisabled("Chat: /stuckrec [start|stop|mark [note]]");
+    ImGui::TextDisabled("Recordings go to %s", PluginUtils::WStringToString(recordings_folder.wstring()).c_str());
+}
+
+std::vector<std::wstring> StuckRecorder::UnavailableFeatures() const
+{
+    return Recording::UnavailableFeatures();
+}

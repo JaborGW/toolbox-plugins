@@ -108,10 +108,23 @@ namespace {
         return {Status::Passed, Hex(object)};
     }
 
+    Result CheckStoCGameServer()
+    {
+        const auto server = GamePatterns::FindStoCGameServer();
+        if (!GW::Scanner::IsValidPtr(server, GW::ScannerSection::Section_DATA)) {
+            return {Status::Failed, "pointer " + Hex(server) + " is not in .data"};
+        }
+        if (server == GamePatterns::FindGameServerObject()) {
+            return {Status::Failed, Hex(server) + " is the CtoS game server object"};
+        }
+        return {Status::Passed, Hex(server)};
+    }
+
     const Check game_checks[] = {
         {"SendAgentDialog (DirectDialog)", [] { return Function(GamePatterns::FindSendAgentDialog(), "caller pattern"); }},
         {"CtoS SendPacket", [] { return Function(GamePatterns::FindSendPacket(), "assertion"); }},
         {"CtoS game server object", CheckGameServerObject},
+        {"StoC game server", CheckStoCGameServer},
         {"CtoS send dialog opcode", CheckSendDialogOpcode},
         {"Ping (call target)", [] {
              const GamePatterns::CallTargetPattern call_target;

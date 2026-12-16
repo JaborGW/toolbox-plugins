@@ -22,6 +22,7 @@ Plugins for Guild Wars speedrunning, built for [GWToolbox++](https://github.com/
 | Shadowstep Predictor | Predicts where Death's Charge and Shadow of Haste will take you. |
 | SkinChanger | Changes item skins and transforms minipets, client-side only. |
 | Slowload | Holds you in the loading screen until you press the hotkey again. |
+| StuckRecorder | Records your position, nearby agents and game packets to a file, to study position desyncs ("stucks"). See [StuckRecorder/README.md](StuckRecorder/README.md). |
 | Target Everything | Lets you target agents the game normally treats as untargetable. |
 
 ## Install
