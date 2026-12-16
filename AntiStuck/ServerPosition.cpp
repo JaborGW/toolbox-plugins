@@ -1,7 +1,7 @@
 #include "ServerPosition.h"
 
 #include "MovementRecord.h"
-#include "Recording.h"
+#include "Timing.h"
 
 #include <GWCA/Constants/Constants.h>
 #include <GWCA/GameEntities/Agent.h>
@@ -71,18 +71,13 @@ namespace {
         return std::isfinite(point.x) && std::isfinite(point.y);
     }
 
-    double SecondsBetween(const int64_t from, const int64_t to)
-    {
-        return Recording::SecondsSinceStart(to) - Recording::SecondsSinceStart(from);
-    }
-
     void __cdecl OnMovementPacket(GW::HookStatus*, GW::Packet::StoC::PacketBase* packet, void*)
     {
         const auto fields = reinterpret_cast<const uint32_t*>(packet);
         if (fields[1] != GW::Agents::GetControlledCharacterId()) {
             return;
         }
-        const auto now = Recording::Now();
+        const auto now = Timing::Now();
         switch (packet->header) {
             case GAME_SMSG_AGENT_MOVE_TO_POINT:
                 last_move = now;
@@ -120,7 +115,7 @@ namespace {
         const auto start = ReadPoint(movement + position_at_update_offset);
         const auto destination = ReadPoint(movement + destination_offset);
         if (!segment || segment->start != start || segment->destination != destination) {
-            const auto follows_packet = last_move && SecondsBetween(last_move, now) <= update_follows_packet_within_seconds;
+            const auto follows_packet = last_move && Timing::SecondsBetween(last_move, now) <= update_follows_packet_within_seconds;
             segment = Segment{start, destination, follows_packet ? last_move : now};
         }
         moving = last_move > last_stop;
@@ -136,7 +131,7 @@ namespace {
         if (!moving || !std::isfinite(length) || length < 1.f) {
             return start;
         }
-        const auto travelled = std::min(ServerSpeed(movement, own) * static_cast<float>(SecondsBetween(segment->since, now)), length);
+        const auto travelled = std::min(ServerSpeed(movement, own) * static_cast<float>(Timing::SecondsBetween(segment->since, now)), length);
         return Point{start.x + dx / length * travelled, start.y + dy / length * travelled};
     }
 }
@@ -165,7 +160,7 @@ namespace ServerPosition {
                 Reset(own->agent_id, GW::Map::GetMapID());
             }
             bool moving = false;
-            if (const auto server = EstimateServerPoint(movement, *own, Recording::Now(), moving); server && IsFinite(*server)) {
+            if (const auto server = EstimateServerPoint(movement, *own, Timing::Now(), moving); server && IsFinite(*server)) {
                 estimate.server = GW::GamePos(server->x, server->y, own->pos.zplane);
                 estimate.client = own->pos;
                 estimate.offset = std::hypot(server->x - own->pos.x, server->y - own->pos.y);

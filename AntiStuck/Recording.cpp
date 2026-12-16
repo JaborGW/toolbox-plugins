@@ -1,3 +1,4 @@
+#ifndef NDEBUG
 #include "Recording.h"
 
 #include "MovementRecord.h"
@@ -791,3 +792,4 @@ namespace Recording {
         return features;
     }
 }
+#endif

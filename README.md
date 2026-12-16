@@ -9,6 +9,7 @@ Plugins for Guild Wars speedrunning, built for [GWToolbox++](https://github.com/
 | SpeedrunScriptingTools | Scripts made of triggers, conditions and actions (hotkeys, movement, casting, dialogs, pings, ...). |
 | GWSplits | Split timer for runs, with splits completed automatically by script conditions. |
 | AgentPopTimer | Timer for the minipet/GitB repop cooldown. |
+| Anti-Stuck | Shows where the server has your character when your screen disagrees ("stucks"), and `/resync` (optionally automatic) moves you there. See [AntiStuck/README.md](AntiStuck/README.md). |
 | DeathPenaltyTimer | Time since your last resurrection. |
 | DhuumCalculator | Dhuum fight: damage and rest rates, finish times, and when to switch ghosts to Ghostly Fury. |
 | DialogsWindow | Fork of the old GWToolbox window. Sends dialogs by button, from favorites or by ID. |
@@ -22,7 +23,6 @@ Plugins for Guild Wars speedrunning, built for [GWToolbox++](https://github.com/
 | Shadowstep Predictor | Predicts where Death's Charge and Shadow of Haste will take you. |
 | SkinChanger | Changes item skins and transforms minipets, client-side only. |
 | Slowload | Holds you in the loading screen until you press the hotkey again. |
-| StuckRecorder | Records your position, nearby agents and game packets to a file, to study position desyncs ("stucks"). See [StuckRecorder/README.md](StuckRecorder/README.md). |
 | Target Everything | Lets you target agents the game normally treats as untargetable. |
 
 ## Install

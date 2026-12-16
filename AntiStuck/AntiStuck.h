@@ -1,17 +1,19 @@
 #pragma once
 
-#include <ToolboxUIPlugin.h>
+#include <ToolboxPlugin.h>
 #include <SpeedrunPlugin.h>
 
 #include <IconsFontAwesome5.h>
 
-class StuckRecorder : public SpeedrunPlugin<ToolboxUIPlugin> {
+class AntiStuck : public SpeedrunPlugin<ToolboxPlugin> {
 public:
-    StuckRecorder() = default;
-    ~StuckRecorder() override = default;
+    AntiStuck() = default;
+    ~AntiStuck() override = default;
 
-    const char* Name() const override { return "StuckRecorder"; }
-    const char* Icon() const override { return ICON_FA_VIDEO; }
+    const char* Name() const override { return "Anti-Stuck"; }
+    const char* Icon() const override { return ICON_FA_UNLINK; }
+    bool HasSettings() const override { return true; }
+    bool* GetVisiblePtr() override;
 
     void Initialize(ImGuiContext* ctx, ImGuiAllocFns allocator_fns, HMODULE toolbox_dll) override;
     void SignalTerminate() override;
@@ -24,7 +26,7 @@ public:
     void SaveSettings(const wchar_t* folder) override;
 
 protected:
-    const char* Version() const override { return "1.2.0"; }
+    const char* Version() const override { return "1.0.0"; }
     bool HasEmptySettings() const override;
     bool HasBackups() const override { return false; }
     void DrawPluginSettings() override;
