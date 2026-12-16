@@ -1,3 +1,44 @@
+# release: the toolbox's own GWCA headers. open: the open GWCA's (github.com/JaborGW/GWCA, branch open-abi), the same
+# release's headers plus contracts, which -Wthread-safety and run_speedrun_nullability_analysis check.
+set(SPEEDRUN_GWCA_HEADERS "release" CACHE STRING "GWCA headers the speedrun plugins build against: release or open")
+set_property(CACHE SPEEDRUN_GWCA_HEADERS PROPERTY STRINGS release open)
+set(SPEEDRUN_OPEN_GWCA_DIR "${PROJECT_SOURCE_DIR}/../GWCA" CACHE PATH "Open GWCA checkout (branch open-abi), for SPEEDRUN_GWCA_HEADERS=open")
+set(speedrun_release_gwca "${PROJECT_SOURCE_DIR}/Dependencies/GWCA")
+if(SPEEDRUN_GWCA_HEADERS STREQUAL "release")
+    set(speedrun_gwca_include "${speedrun_release_gwca}/include")
+elseif(SPEEDRUN_GWCA_HEADERS STREQUAL "open")
+    set(speedrun_gwca_include "${SPEEDRUN_OPEN_GWCA_DIR}/include")
+    if(NOT EXISTS "${speedrun_gwca_include}/GWCA/Utilities/Contracts.h")
+        message(FATAL_ERROR "SPEEDRUN_GWCA_HEADERS=open needs the open GWCA (github.com/JaborGW/GWCA, branch open-abi) "
+                            "in SPEEDRUN_OPEN_GWCA_DIR, now ${SPEEDRUN_OPEN_GWCA_DIR}")
+    endif()
+    # gwca.dll binds only plugins built against its own release, so a mismatch would only show in game.
+    file(READ "${speedrun_release_gwca}/gwca.json" speedrun_gwca_pin)
+    string(JSON speedrun_pinned_abi GET "${speedrun_gwca_pin}" abi)
+    file(STRINGS "${speedrun_gwca_include}/GWCA/Utilities/Version.h" speedrun_header_abi REGEX "^#define GWCA_ABI_VERSION ")
+    string(REGEX REPLACE "^#define GWCA_ABI_VERSION (0x[0-9A-Fa-f]+)u?.*$" "\\1" speedrun_header_abi "${speedrun_header_abi}")
+    string(TOUPPER "${speedrun_pinned_abi}" speedrun_pinned_abi_upper)
+    string(TOUPPER "${speedrun_header_abi}" speedrun_header_abi_upper)
+    if(NOT speedrun_pinned_abi_upper STREQUAL speedrun_header_abi_upper)
+        message(FATAL_ERROR "The open GWCA headers (${speedrun_gwca_include}) are ABI ${speedrun_header_abi}, but the toolbox's "
+                            "gwca.dll is ${speedrun_pinned_abi} (Dependencies/GWCA/gwca.json): update the open GWCA checkout")
+    endif()
+    # A stock toolbox's imconfig.h includes <GWCA/include/GWCA/...> from Dependencies/, the release's headers: forward
+    # those to the open ones too, or a plugin would compile both copies.
+    set(speedrun_gwca_forwarders "${CMAKE_CURRENT_BINARY_DIR}/gwca_forwarders")
+    file(GLOB_RECURSE speedrun_open_headers RELATIVE "${speedrun_gwca_include}" "${speedrun_gwca_include}/GWCA/*.h")
+    foreach(header IN LISTS speedrun_open_headers)
+        file(CONFIGURE OUTPUT "${speedrun_gwca_forwarders}/GWCA/include/${header}" CONTENT "#pragma once\n#include <${header}>\n" @ONLY)
+    endforeach()
+    # plugin_base's sources are the toolbox's own, compiled into each plugin: the thread check covers the plugins' code.
+    get_target_property(speedrun_toolbox_sources plugin_base INTERFACE_SOURCES)
+    set_source_files_properties(${speedrun_toolbox_sources} PROPERTIES COMPILE_OPTIONS -Wno-thread-safety)
+else()
+    message(FATAL_ERROR "SPEEDRUN_GWCA_HEADERS must be release or open, not '${SPEEDRUN_GWCA_HEADERS}'")
+endif()
+message(STATUS "Speedrun plugins: ${SPEEDRUN_GWCA_HEADERS} GWCA headers (${speedrun_gwca_include})")
+include_directories(BEFORE "${speedrun_gwca_include}" ${speedrun_gwca_forwarders})
+
 add_library(speedrun_plugin_common INTERFACE)
 target_sources(speedrun_plugin_common INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/Common/DecodedText.h"
@@ -59,7 +100,9 @@ macro(add_speedrun_plugin PLUGIN)
     target_sources(${PLUGIN} PRIVATE ${SOURCES})
     target_include_directories(${PLUGIN} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/${PLUGIN}")
     target_link_libraries(${PLUGIN} PRIVATE plugin_base)
-    target_compile_options(${PLUGIN} PRIVATE -Wthread-safety)
+    if(SPEEDRUN_GWCA_HEADERS STREQUAL "open")
+        target_compile_options(${PLUGIN} PRIVATE -Wthread-safety)
+    endif()
     set_target_properties(${PLUGIN} PROPERTIES PREFIX "" FOLDER "plugins/")
     target_link_libraries(${PLUGIN} PRIVATE speedrun_plugin_common)
     # The toolbox turns format checks off, but plugins print user-written text (split names) through printf-style ImGui calls.
@@ -109,7 +152,7 @@ add_custom_target(run_speedrun_pattern_tests COMMAND $<TARGET_FILE:speedrun_patt
 set_target_properties(run_speedrun_pattern_tests PROPERTIES FOLDER "plugins/")
 
 find_package(Python3 COMPONENTS Interpreter)
-if(Python3_FOUND AND CMAKE_EXPORT_COMPILE_COMMANDS)
+if(SPEEDRUN_GWCA_HEADERS STREQUAL "open" AND Python3_FOUND AND CMAKE_EXPORT_COMPILE_COMMANDS)
     add_custom_target(run_speedrun_nullability_analysis
         COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tests/analyze_nullability.py" "${CMAKE_BINARY_DIR}/compile_commands.json" "${CMAKE_CURRENT_SOURCE_DIR}"
         USES_TERMINAL)

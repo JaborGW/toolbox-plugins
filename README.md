@@ -45,6 +45,8 @@ The plugins build as part of a GWToolbox++ checkout:
 
 4. Build with `python scripts/build.py --preset debug --target <Plugin>` (or `--preset relwithdebinfo`). The DLL lands in the toolbox's `bin/<Config>/`.
 
+The plugins build against the toolbox's own GWCA headers. To build them against the open GWCA's instead ([JaborGW/GWCA](https://github.com/JaborGW/GWCA), branch `open-abi`, checked out next to the toolbox as `GWCA`, or anywhere with `-DSPEEDRUN_OPEN_GWCA_DIR=<path>`), set `SPEEDRUN_GWCA_HEADERS` once per build folder from the toolbox root: `cmake -B build/Windows/debug -DSPEEDRUN_GWCA_HEADERS=open`. They are the same headers plus compile-time contracts, so the compiler also checks that game functions are only called on the game thread, and `--target run_speedrun_nullability_analysis` lists unchecked null pointers. The DLLs work the same either way.
+
 `Common/` holds the code shared between plugins, `Scripting/` the script engine used by SpeedrunScriptingTools and GWSplits.
 
 ## Pattern tests
