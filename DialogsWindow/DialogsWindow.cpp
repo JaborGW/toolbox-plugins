@@ -172,6 +172,16 @@ void DialogsWindow::Draw(IDirect3DDevice9*)
 
     if (ImGui::Begin(Name(), show_closebutton ? GetVisiblePtr() : nullptr, GetWinFlags())) {
         region_width = ImGui::GetContentRegionAvail().x;
+        bool section_drawn = false;
+        const auto begin_section = [&section_drawn] {
+            if (section_drawn) {
+                ImGui::Separator();
+            }
+            section_drawn = true;
+        };
+        if (common_dialogs_to_show > 0) {
+            begin_section();
+        }
         if (show_four_horsemen) {
             common_dialog("Four Horseman", "Take quest in Planes", QuestAcceptDialog(QuestID::UW_Planes));
         }
@@ -187,11 +197,9 @@ void DialogsWindow::Draw(IDirect3DDevice9*)
         if (show_dhuum) {
             common_dialog("Dhuum", "Take quest", dhuum_quest_dialog);
         }
-        if (common_dialogs_to_show > 0) {
-            ImGui::Separator();
-        }
 
         if (show_uwteles) {
+            begin_section();
             dialog_button(0, 4, "Lab", "Teleport Lab", DialogID::UwTeleLab);
             dialog_button(1, 4, "Vale", "Teleport Vale", DialogID::UwTeleVale);
             dialog_button(2, 4, "Pits", "Teleport Pits", DialogID::UwTelePits);
@@ -200,10 +208,10 @@ void DialogsWindow::Draw(IDirect3DDevice9*)
             dialog_button(0, 3, "Planes", "Teleport Planes", DialogID::UwTelePlanes);
             dialog_button(1, 3, "Wastes", "Teleport Wastes", DialogID::UwTeleWastes);
             dialog_button(2, 3, "Mountains", "Teleport Mountains\nThis is NOT the mountains quest", DialogID::UwTeleMnt);
-            ImGui::Separator();
         }
 
-        if (show_favorites) {
+        if (show_favorites && !fav_index.empty()) {
+            begin_section();
             for (size_t i = 0; i < fav_index.size(); ++i) {
                 auto& quest_index = fav_index[i];
                 quest_index = std::clamp(quest_index, 0, static_cast<int>(quests.size()) - 1);
@@ -221,10 +229,10 @@ void DialogsWindow::Draw(IDirect3DDevice9*)
                 }
                 ImGui::PopID();
             }
-            ImGui::Separator();
         }
 
         if (show_custom) {
+            begin_section();
             static int dialog_index = 0;
             ImGui::PushItemWidth(-60.0f - ImGui::GetStyle().ItemInnerSpacing.x);
             ImGui::Combo("###dialogcombo", &dialog_index, DialogName, const_cast<NamedDialog*>(dialogs.data()), static_cast<int>(dialogs.size()));
