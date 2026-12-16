@@ -8,6 +8,7 @@
 #include <GWCA/Utilities/Hook.h>
 #include <GWCA/stdlib/GameThreadMgr.h>
 #include <GWCA/stdlib/StoCMgr.h>
+#include <GwcaContracts.h>
 
 DLLAPI ToolboxPlugin* ToolboxPluginInstance()
 {
@@ -32,7 +33,7 @@ void LeechSignetCancel::Initialize(ImGuiContext* ctx, const ImGuiAllocFns alloca
         }
         const auto player = GW::Agents::GetControlledCharacter();
         if (player && player->skill) {
-            GW::GameThread::Enqueue([] {
+            GW::GameThread::Enqueue([]() GWCA_SAFE_POINT {
                 GW::UI::Keypress(GW::UI::ControlAction_CancelAction);
             });
         }

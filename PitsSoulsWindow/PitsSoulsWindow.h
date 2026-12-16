@@ -13,7 +13,7 @@ public:
     const char* Name() const override { return "PitsSouls"; }
     const char* Icon() const override { return ICON_FA_GHOST; }
 
-    void Update(float) override;
+    void Update(float) GWCA_SAFE_POINT override;
     void Draw(IDirect3DDevice9* device) override;
 
     void Initialize(ImGuiContext* ctx, ImGuiAllocFns allocator_fns, HMODULE toolbox_dll) override;

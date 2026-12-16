@@ -768,7 +768,7 @@ void GWSplits::Draw(IDirect3DDevice9* pDevice)
                             {"pb", timeToString(split.pbSegmentTime)},
                         };
                         auto message = replacePlaceholders(splitMessage, std::move(variables));
-                        GW::GameThread::Enqueue([message = std::move(message)] { GW::Chat::SendChat('#', message.c_str()); });
+                        GW::GameThread::Enqueue([message = std::move(message)]() GWCA_SAFE_POINT { GW::Chat::SendChat('#', message.c_str()); });
                     }
                 }
 
@@ -1070,7 +1070,7 @@ void GWSplits::Initialize(ImGuiContext* ctx, ImGuiAllocFns fns, HMODULE toolbox_
         instanceStart = correctedInstanceStart;
     });
 
-    GW::StoC::RegisterPostPacketCallback<GW::Packet::StoC::DisplayDialogue>(&DisplayDialogue_Entry, [this](GW::HookStatus*, const GW::Packet::StoC::DisplayDialogue* packet) {
+    GW::StoC::RegisterPostPacketCallback<GW::Packet::StoC::DisplayDialogue>(&DisplayDialogue_Entry, [this](GW::HookStatus*, const GW::Packet::StoC::DisplayDialogue* packet) GWCA_GAME_THREAD {
         GW::UI::AsyncDecodeStr(packet->message, &onDisplayDialogDecoded, this);
     });
     GW::StoC::RegisterPacketCallback<GW::Packet::StoC::DungeonReward>(&DungeonReward_Entry, [this](GW::HookStatus*, GW::Packet::StoC::DungeonReward*) {

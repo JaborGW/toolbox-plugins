@@ -8,6 +8,7 @@
 #include <GamePatterns.h>
 #include <PluginChat.h>
 #include <PluginUtils.h>
+#include <GwcaContracts.h>
 
 #include <cstdint>
 #include <cstring>
@@ -145,7 +146,7 @@ namespace {
 
     void TryTargetNearestRejected()
     {
-        GW::GameThread::Enqueue([](void*) {
+        GW::GameThread::Enqueue([](void*) GWCA_SAFE_POINT {
             const auto agent = NearestRejectedAgent();
             if (!agent) {
                 PluginChat::Write(L"Target Everything", L"No living agent in compass range that the game's filter rejects.");

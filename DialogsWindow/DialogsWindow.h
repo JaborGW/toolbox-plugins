@@ -22,7 +22,7 @@ public:
 
     void Initialize(ImGuiContext* ctx, ImGuiAllocFns allocator_fns, HMODULE toolbox_dll) override;
     void SignalTerminate() override;
-    void Update(float delta) override;
+    void Update(float delta) GWCA_SAFE_POINT override;
     void Draw(IDirect3DDevice9* device) override;
 
     void LoadSettings(const wchar_t*) override;

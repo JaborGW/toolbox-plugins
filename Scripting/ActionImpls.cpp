@@ -138,17 +138,17 @@ namespace {
         }
         return std::nullopt;
     }
-    void SafeEquip(GW::Item* item)
+    GWCA_GAME_THREAD void SafeEquip(GW::Item* item)
     {
         GW::AgentLiving* p = GW::Agents::GetControlledCharacter();
         if (!item || !p || p->GetIsDead() || p->GetIsKnockedDown() || p->GetIsCasting()) return;
         if (p->skill) {
-            GW::GameThread::Enqueue([]{ GW::UI::Keypress(GW::UI::ControlAction_CancelAction); });
+            GW::GameThread::Enqueue([]() GWCA_SAFE_POINT { GW::UI::Keypress(GW::UI::ControlAction_CancelAction); });
         }
         if (!p->GetIsIdle() && !p->GetIsMoving()) {
             GW::Agents::Move(p->pos);
         }
-        GW::GameThread::Enqueue([itemId = item->item_id]() {
+        GW::GameThread::Enqueue([itemId = item->item_id]() GWCA_SAFE_POINT {
             if (const auto current = GW::Items::GetItemById(itemId)) GW::Items::EquipItem(current);
         });
     }
@@ -239,7 +239,7 @@ void MoveToAction::initialAction()
 
     hasBegunWalking = false;
 
-    GW::GameThread::Enqueue([pos = this->pos]() -> void {
+    GW::GameThread::Enqueue([pos = this->pos]() GWCA_SAFE_POINT -> void {
         GW::Agents::Move(pos);
     });
 }
@@ -269,7 +269,7 @@ ActionStatus MoveToAction::isComplete() const
             const auto elapsedTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - lastMovePacketTime).count();
             if (elapsedTime > 50) {
                 lastMovePacketTime = now;
-                GW::GameThread::Enqueue([pos = GW::GamePos{px, py, pos.zplane}]{
+                GW::GameThread::Enqueue([pos = GW::GamePos{px, py, pos.zplane}]() GWCA_SAFE_POINT {
                     GW::Agents::Move(pos);
                 });
             }
@@ -327,7 +327,7 @@ void MoveToTargetPositionAction::initialAction()
         const auto direction = GW::Normalize(pos - player->pos);
         pos = pos - direction * targetDistance;
     }
-    GW::GameThread::Enqueue([pos = this->pos]() -> void {
+    GW::GameThread::Enqueue([pos = this->pos]() GWCA_SAFE_POINT -> void {
         GW::Agents::Move(pos);
     });
 }
@@ -355,7 +355,7 @@ ActionStatus MoveToTargetPositionAction::isComplete() const
             const auto elapsedTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - lastMovePacketTime).count();
             if (elapsedTime > 50) {
                 lastMovePacketTime = now;
-                GW::GameThread::Enqueue([pos = GW::GamePos{px, py, pos.zplane}] {
+                GW::GameThread::Enqueue([pos = GW::GamePos{px, py, pos.zplane}]() GWCA_SAFE_POINT {
                     GW::Agents::Move(pos);
                 });
             }
@@ -427,7 +427,7 @@ void MoveInchwiseAction::initialAction()
             return player->pos + forward * forwardsVec + right * rightVec;
         }
     }();
-    GW::GameThread::Enqueue([position]{ GW::Agents::Move(position); });
+    GW::GameThread::Enqueue([position]() GWCA_SAFE_POINT { GW::Agents::Move(position); });
 }
 ActionStatus MoveInchwiseAction::isComplete() const
 {
@@ -485,7 +485,7 @@ void CastAction::initialAction()
     hasSkillReady = true;
 
     const auto target = GW::Agents::GetTargetAsAgentLiving();
-    GW::GameThread::Enqueue([slot = skillIt - skills.begin(), targetId = target ? target->agent_id : 0]() -> void {
+    GW::GameThread::Enqueue([slot = skillIt - skills.begin(), targetId = target ? target->agent_id : 0]() GWCA_SAFE_POINT -> void {
         GW::SkillbarMgr::UseSkill(slot, targetId);
     });
 }
@@ -543,7 +543,7 @@ void CastBySlotAction::initialAction()
     if (!hasSkillReady) return;
 
     const auto target = GW::Agents::GetTargetAsAgentLiving();
-    GW::GameThread::Enqueue([skillSlot = slot - 1, targetId = target ? target->agent_id : 0]() -> void {
+    GW::GameThread::Enqueue([skillSlot = slot - 1, targetId = target ? target->agent_id : 0]() GWCA_SAFE_POINT -> void {
         GW::SkillbarMgr::UseSkill(skillSlot, targetId);
     });
 }
@@ -712,7 +712,7 @@ void ChangeTargetAction::initialAction()
         recentlyTargetedEnemies.insert(currentBestTarget->agent_id);
     }
 
-    GW::GameThread::Enqueue([id = currentBestTarget->agent_id] { GW::Agents::ChangeTarget(id); });
+    GW::GameThread::Enqueue([id = currentBestTarget->agent_id]() GWCA_SAFE_POINT { GW::Agents::ChangeTarget(id); });
 }
 void ChangeTargetAction::drawSettings()
 {
@@ -779,7 +779,7 @@ void UseItemAction::initialAction()
     const auto item = FindMatchingItem(id);
     if (!item) return;
 
-    GW::GameThread::Enqueue([itemId = item->item_id]() -> void {
+    GW::GameThread::Enqueue([itemId = item->item_id]() GWCA_SAFE_POINT -> void {
         if (const auto current = GW::Items::GetItemById(itemId)) GW::Items::UseItem(current);
     });
 }
@@ -819,7 +819,7 @@ void EquipItemAction::initialAction()
     const auto item = FindMatchingItem(id, hasModstruct ? std::optional{modstruct} : std::nullopt);
     if (!item) return;
 
-    GW::GameThread::Enqueue([itemId = item->item_id] { SafeEquip(GW::Items::GetItemById(itemId)); });
+    GW::GameThread::Enqueue([itemId = item->item_id]() GWCA_SAFE_POINT { SafeEquip(GW::Items::GetItemById(itemId)); });
 }
 void EquipItemAction::drawSettings()
 {
@@ -878,7 +878,7 @@ void EquipItemBySlotAction::initialAction()
     const auto item = FindMatchingItem(bag, (uint8_t)slot);
     if (!item) return;
 
-    GW::GameThread::Enqueue([itemId = item->item_id] {
+    GW::GameThread::Enqueue([itemId = item->item_id]() GWCA_SAFE_POINT {
         SafeEquip(GW::Items::GetItemById(itemId));
     });
 }
@@ -924,7 +924,7 @@ void UnequipItemAction::initialAction()
     const auto emptySlot = findEmptyItemSlot();
     if (!emptySlot) return;
 
-    GW::GameThread::Enqueue([itemId = equippedItem->item_id, bag = emptySlot->first, itemSlot = emptySlot->second] {
+    GW::GameThread::Enqueue([itemId = equippedItem->item_id, bag = emptySlot->first, itemSlot = emptySlot->second]() GWCA_SAFE_POINT {
         if (const auto current = GW::Items::GetItemById(itemId)) GW::Items::MoveItem(current, bag, itemSlot);
     });
 }
@@ -954,7 +954,7 @@ void SendDialogAction::initialAction()
 {
     Action::initialAction();
 
-    GW::GameThread::Enqueue([id = this->id]() -> void {
+    GW::GameThread::Enqueue([id = this->id]() GWCA_SAFE_POINT -> void {
         GW::Agents::SendDialog(id);
     });
 }
@@ -999,7 +999,7 @@ void GoToTargetAction::initialAction()
             dialogHasPoppedUp = true;
     });
     
-    GW::GameThread::Enqueue([id = targetId] {
+    GW::GameThread::Enqueue([id = targetId]() GWCA_SAFE_POINT {
         if (const auto agent = GW::Agents::GetAgentByID(id)) GW::Agents::InteractAgent(agent);
     });
 }
@@ -1147,7 +1147,7 @@ void SendChatAction::initialAction()
         }
     }();
 
-    GW::GameThread::Enqueue([channelId, message = evaluateVariables(this->message)] { GW::Chat::SendChat(channelId, message.c_str()); });
+    GW::GameThread::Enqueue([channelId, message = evaluateVariables(this->message)]() GWCA_SAFE_POINT { GW::Chat::SendChat(channelId, message.c_str()); });
 }
 
 void SendChatAction::drawSettings()
@@ -1179,7 +1179,7 @@ ActionBehaviourFlags SendChatAction::behaviour() const
 void CancelAction::initialAction()
 {
     Action::initialAction();
-    GW::GameThread::Enqueue([]{ GW::UI::Keypress(GW::UI::ControlAction_CancelAction); });
+    GW::GameThread::Enqueue([]() GWCA_SAFE_POINT { GW::UI::Keypress(GW::UI::ControlAction_CancelAction); });
 }
 
 void CancelAction::drawSettings()
@@ -1209,7 +1209,7 @@ void DropBuffAction::initialAction()
     const auto buff = GW::Effects::GetPlayerBuffBySkillId(id);
     if (!buff) return;
 
-    GW::GameThread::Enqueue([buffId = buff->buff_id]() -> void {
+    GW::GameThread::Enqueue([buffId = buff->buff_id]() GWCA_SAFE_POINT -> void {
         GW::Effects::DropBuff(buffId);
     });
 }
@@ -1366,7 +1366,7 @@ ActionStatus ConditionedAction::isComplete() const
     if (currentlyExecutedActions.empty()) return ActionStatus::Complete;
     const auto first = currentlyExecutedActions.front();
 
-    const auto finishFirstAction = [&] 
+    const auto finishFirstAction = [&]() GWCA_GAME_THREAD
     {
         currentlyExecutedActions.erase(currentlyExecutedActions.begin());
 
@@ -1581,7 +1581,7 @@ ActionStatus RepopMinipetAction::isComplete() const
         const auto item = FindMatchingItem(itemModelId);
         if (!item) return ActionStatus::Error;
         const auto needsToUnpop = instanceInfo.hasMinipetPopped();
-        GW::GameThread::Enqueue([needsToUnpop, itemId = item->item_id]() -> void {
+        GW::GameThread::Enqueue([needsToUnpop, itemId = item->item_id]() GWCA_SAFE_POINT -> void {
             const auto current = GW::Items::GetItemById(itemId);
             if (!current) return;
             if (needsToUnpop) GW::Items::UseItem(current);
@@ -1641,7 +1641,7 @@ void PingHardModeAction::initialAction()
         return;
     }
 
-    GW::GameThread::Enqueue([ping, pingId = player->agent_id]() {
+    GW::GameThread::Enqueue([ping, pingId = player->agent_id]() GWCA_SAFE_POINT {
         ping(CallTargetHardMode, pingId);
     });
 }
@@ -1675,7 +1675,7 @@ void PingTargetAction::initialAction()
     if (onlyOncePerInstance && pingedTargets.contains(currentTarget->agent_id)) return;
     pingedTargets.insert(currentTarget->agent_id);
     
-    GW::GameThread::Enqueue([ping, id = currentTarget->agent_id]() 
+    GW::GameThread::Enqueue([ping, id = currentTarget->agent_id]() GWCA_SAFE_POINT 
     {
         ping(GW::CallTargetType::AttackingOrTargetting, id);
     });
@@ -1699,7 +1699,7 @@ void AutoAttackTargetAction::initialAction()
     const auto currentTarget = GW::Agents::GetTargetAsAgentLiving();
     if (!currentTarget || currentTarget->allegiance != GW::Constants::Allegiance::Enemy) return;
     
-    GW::GameThread::Enqueue([id = currentTarget->agent_id] {
+    GW::GameThread::Enqueue([id = currentTarget->agent_id]() GWCA_SAFE_POINT {
         if (const auto agent = GW::Agents::GetAgentByID(id)) GW::Agents::InteractAgent(agent);
     });
 }
@@ -1792,7 +1792,7 @@ void RestoreTargetAction::initialAction()
     const auto agent = InstanceInfo::getInstance().retrieveTarget(id);
     if (!agent) return;
 
-    GW::GameThread::Enqueue([id = agent->agent_id]{ GW::Agents::ChangeTarget(id); });
+    GW::GameThread::Enqueue([id = agent->agent_id]() GWCA_SAFE_POINT { GW::Agents::ChangeTarget(id); });
 }
 
 void RestoreTargetAction::drawSettings()
@@ -1895,7 +1895,7 @@ void UseHeroSkillAction::initialAction()
         }
     }();
 
-    GW::GameThread::Enqueue([controlKey = static_cast<GW::UI::ControlAction>(controlKey)] { GW::UI::Keypress(controlKey); });
+    GW::GameThread::Enqueue([controlKey = static_cast<GW::UI::ControlAction>(controlKey)]() GWCA_SAFE_POINT { GW::UI::Keypress(controlKey); });
 }
 
 void UseHeroSkillAction::drawSettings()
@@ -1917,7 +1917,7 @@ void UseHeroSkillAction::drawSettings()
 void ClearTargetAction::initialAction()
 {
     Action::initialAction();
-    GW::GameThread::Enqueue([] {
+    GW::GameThread::Enqueue([]() GWCA_SAFE_POINT {
         GW::UI::Keypress(GW::UI::ControlAction_ClearTarget);
     });
 }
@@ -1985,7 +1985,7 @@ void GWKeyAction::serialize(OutputStream& stream) const
 void GWKeyAction::initialAction()
 {
     Action::initialAction();
-    GW::GameThread::Enqueue([action = this->action]{ GW::UI::Keypress(action); });
+    GW::GameThread::Enqueue([action = this->action]() GWCA_SAFE_POINT { GW::UI::Keypress(action); });
 }
 
 void GWKeyAction::drawSettings()
@@ -2181,7 +2181,7 @@ void MoveItemToSlotAction::initialAction()
         return;
     }
 
-    GW::GameThread::Enqueue([itemId = item->item_id, bagId = bag->bag_id(), slot = this->slot] {
+    GW::GameThread::Enqueue([itemId = item->item_id, bagId = bag->bag_id(), slot = this->slot]() GWCA_SAFE_POINT {
         if (const auto current = GW::Items::GetItemById(itemId)) GW::Items::MoveItem(current, bagId, slot);
     });
     
@@ -2272,7 +2272,7 @@ void KeyboardMoveAction::initialAction()
     }
     startedWalking = false;
 
-    GW::GameThread::Enqueue([sideWalk, playerPos = player->pos, direction = targetPosition - player->pos, movementDirection = movementDirection]() mutable {
+    GW::GameThread::Enqueue([sideWalk, playerPos = player->pos, direction = targetPosition - player->pos, movementDirection = movementDirection]() GWCA_SAFE_POINT mutable {
         auto normalizedDirection = GW::Normalize(direction);
         const int forwardsFlag = movementDirection == MovementDirection::Backwards ? -1 : 0;
         const int sideWaysFlag = movementDirection == MovementDirection::Right ? 1 : (movementDirection == MovementDirection::Left ? -1 : 0);
@@ -2291,7 +2291,7 @@ ActionStatus KeyboardMoveAction::isComplete() const
     if (GW::GetDistance(player->pos, targetPosition) < 5.f || (!isMoving && startedWalking)) 
     {
         const auto sideWalk = SideWalkFunction();
-        if (sideWalk) GW::GameThread::Enqueue([sideWalk, playerPos = player->pos, direction = targetPosition - player->pos, movementDirection = movementDirection]() mutable {
+        if (sideWalk) GW::GameThread::Enqueue([sideWalk, playerPos = player->pos, direction = targetPosition - player->pos, movementDirection = movementDirection]() GWCA_SAFE_POINT mutable {
             auto normalizedDirection = GW::Normalize(direction);
             const int forwardsFlag = movementDirection == MovementDirection::Backwards ? -1 : 0;
             const int sideWaysFlag = movementDirection == MovementDirection::Right ? 1 : (movementDirection == MovementDirection::Left ? -1 : 0);
@@ -2479,7 +2479,7 @@ void AddHeroAction::initialAction()
 
     if (heroId != GW::Constants::HeroID::NoHero) 
     {
-        GW::GameThread::Enqueue([heroId = this->heroId] { GW::PartyMgr::AddHero(heroId); });
+        GW::GameThread::Enqueue([heroId = this->heroId]() GWCA_SAFE_POINT { GW::PartyMgr::AddHero(heroId); });
     }
 }
 
@@ -2517,11 +2517,11 @@ void KickHeroAction::initialAction()
 
     if (heroId != GW::Constants::HeroID::NoHero) 
     {
-        GW::GameThread::Enqueue([heroId = this->heroId]{ GW::PartyMgr::KickHero(heroId); });
+        GW::GameThread::Enqueue([heroId = this->heroId]() GWCA_SAFE_POINT { GW::PartyMgr::KickHero(heroId); });
     }
     else 
     {
-        GW::GameThread::Enqueue([heroId = this->heroId]{ GW::PartyMgr::KickAllHeroes(); });
+        GW::GameThread::Enqueue([heroId = this->heroId]() GWCA_SAFE_POINT { GW::PartyMgr::KickAllHeroes(); });
     }
 }
 
@@ -2570,13 +2570,13 @@ void LoadSkillbarAction::initialAction()
 
     if (heroId == GW::Constants::HeroID::NoHero) 
     {
-        GW::GameThread::Enqueue([heroId = this->heroId, build = this->build] {
+        GW::GameThread::Enqueue([heroId = this->heroId, build = this->build]() GWCA_SAFE_POINT {
             GW::SkillbarMgr::LoadSkillTemplate(build.c_str());
         });
     }
     else if (const auto heroIndex = getHeroIndex(heroId)) 
     {
-        GW::GameThread::Enqueue([heroIndex, build = this->build] 
+        GW::GameThread::Enqueue([heroIndex, build = this->build]() GWCA_SAFE_POINT 
         {
             GW::SkillbarMgr::LoadSkillTemplate(GW::Agents::GetHeroAgentID(*heroIndex), build.c_str());
         });
@@ -2621,7 +2621,7 @@ void DropItemAction::initialAction()
     const auto item = FindMatchingItem(id);
     if (!item) return;
 
-    GW::GameThread::Enqueue([itemId = item->item_id]() -> void {
+    GW::GameThread::Enqueue([itemId = item->item_id]() GWCA_SAFE_POINT -> void {
         if (const auto current = GW::Items::GetItemById(itemId)) GW::Items::DropItem(current, current->quantity);
     });
 }
@@ -2661,7 +2661,7 @@ void DestroyItemAction::initialAction()
     const auto item = FindMatchingItem(id);
     if (!item) return;
 
-    GW::GameThread::Enqueue([itemId = item->item_id]() -> void { GW::Items::DestroyItem(itemId); });
+    GW::GameThread::Enqueue([itemId = item->item_id]() GWCA_SAFE_POINT -> void { GW::Items::DestroyItem(itemId); });
 }
 void DestroyItemAction::drawSettings()
 {

@@ -57,7 +57,7 @@ public:
     void Initialize(ImGuiContext* ctx, ImGuiAllocFns allocator_fns, HMODULE toolbox_dll) override;
     void SignalTerminate() override;
 
-    void Update(float) override;
+    void Update(float) GWCA_SAFE_POINT override;
 
 protected:
     const char* Version() const override { return "1.3.0"; }

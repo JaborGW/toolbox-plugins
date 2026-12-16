@@ -59,6 +59,7 @@ macro(add_speedrun_plugin PLUGIN)
     target_sources(${PLUGIN} PRIVATE ${SOURCES})
     target_include_directories(${PLUGIN} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/${PLUGIN}")
     target_link_libraries(${PLUGIN} PRIVATE plugin_base)
+    target_compile_options(${PLUGIN} PRIVATE -Wthread-safety)
     set_target_properties(${PLUGIN} PROPERTIES PREFIX "" FOLDER "plugins/")
     target_link_libraries(${PLUGIN} PRIVATE speedrun_plugin_common)
     # The toolbox turns format checks off, but plugins print user-written text (split names) through printf-style ImGui calls.
@@ -106,3 +107,11 @@ target_link_options(speedrun_pattern_tests PRIVATE -municode -Wl,--image-base,0x
 set_target_properties(speedrun_pattern_tests PROPERTIES FOLDER "plugins/")
 add_custom_target(run_speedrun_pattern_tests COMMAND $<TARGET_FILE:speedrun_pattern_tests> DEPENDS speedrun_pattern_tests USES_TERMINAL)
 set_target_properties(run_speedrun_pattern_tests PROPERTIES FOLDER "plugins/")
+
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND AND CMAKE_EXPORT_COMPILE_COMMANDS)
+    add_custom_target(run_speedrun_nullability_analysis
+        COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tests/analyze_nullability.py" "${CMAKE_BINARY_DIR}/compile_commands.json" "${CMAKE_CURRENT_SOURCE_DIR}"
+        USES_TERMINAL)
+    set_target_properties(run_speedrun_nullability_analysis PROPERTIES FOLDER "plugins/")
+endif()

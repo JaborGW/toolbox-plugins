@@ -34,7 +34,7 @@ namespace {
         return *static_cast<RawDialogs*>(ToolboxPluginInstance());
     }
 
-    void SendDialog(const uint32_t dialog_id)
+    GWCA_GAME_THREAD void SendDialog(const uint32_t dialog_id)
     {
         if (DirectDialog::Send(dialog_id)) {
             return;
@@ -56,7 +56,7 @@ namespace {
         CtoS::Send({opcodes.send_signpost_dialog, signpost_open_chest});
     }
 
-    void OnRawDialog(GW::HookStatus* status, const wchar_t*, const int argc, const LPWSTR* argv)
+    GWCA_GAME_THREAD void OnRawDialog(GW::HookStatus* status, const wchar_t*, const int argc, const LPWSTR* argv)
     {
         if (argc < 2) {
             status->blocked = false;

@@ -4,6 +4,7 @@
 
 #include <memory>
 #include <Enums.h>
+#include <GwcaContracts.h>
 
 // This struct is append only, do NOT change the ordering of the values or add new ones at any place but the end
 enum class ActionType : int {
@@ -74,9 +75,9 @@ public:
     }
     virtual ~Action(){};
     virtual ActionType type() const = 0;
-    virtual void initialAction() { m_hasBeenStarted = true; }
+    virtual void initialAction() GWCA_GAME_THREAD { m_hasBeenStarted = true; }
     virtual void finalAction() { m_hasBeenStarted = false; }
-    virtual ActionStatus isComplete() const { return ActionStatus::Complete; }
+    virtual ActionStatus isComplete() const GWCA_GAME_THREAD { return ActionStatus::Complete; }
     virtual void drawSettings() = 0;
     virtual void serialize(OutputStream& stream) const { stream << "A" << type();}
     virtual ActionBehaviourFlags behaviour() const { return ActionBehaviourFlag::Default; }

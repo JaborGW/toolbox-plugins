@@ -20,7 +20,7 @@ public:
     void Terminate() override;
 
     void Draw(IDirect3DDevice9* device) override;
-    void Update(float) override;
+    void Update(float) GWCA_SAFE_POINT override;
 
 protected:
     const char* Version() const override { return "1.2.0"; }

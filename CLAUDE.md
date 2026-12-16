@@ -73,7 +73,7 @@ Just enough game knowledge to read the code:
 
 ## GWCA
 
-GWCA is the library that wraps the game's memory and functions. The toolbox uses the **official binary GWCA** (4.13.2 at the time of writing): headers in the toolbox's `Dependencies/GWCA/include`, the implementation is `gwca.dll` loaded at runtime. You can't patch GWCA; work around it in plugin code. **`gwca.dll` only binds plugins built against its own release** (`GWCA_ValidateApi` compares the ABI version and export schema, in both directions), so plugins load only in a toolbox that ships the GWCA they were built with.
+GWCA is the library that wraps the game's memory and functions. The implementation is the **official binary GWCA** (`gwca.dll`, loaded at runtime; 4.13.2 at the time of writing), which you can't patch: work around it in plugin code. **`gwca.dll` only binds plugins built against its own release** (`GWCA_ValidateApi` compares the ABI version and export schema, in both directions), so plugins load only in a toolbox that ships the GWCA they were built with. The headers come from the open GWCA checkout next to the toolbox (`GWCA`, branch `open-abi`; the toolbox's `contracts` branch requires it): upstream's headers plus compile-time contracts, same ABI (see Threads). Built against upstream's own headers (`Dependencies/GWCA/include`), the plugins still compile, unchecked (`Common/GwcaContracts.h`).
 
 - **GWCA is closed source.** The only sources are the headers in `Dependencies/GWCA` and an old open checkout at [JaborGW/GWCA](https://github.com/JaborGW/GWCA). Patterns, offsets and packet layouts from the old checkout must be checked against a matching old client from the backups (see Installing), not assumed to hold for the current one.
 
@@ -90,6 +90,8 @@ GWCA is the library that wraps the game's memory and functions. The toolbox uses
 - **Game functions must be called on the game thread.** Many read per-thread game state and silently misbehave or crash otherwise. From `Draw`/ImGui callbacks, use `GW::GameThread::Enqueue(...)`. `Common/DirectDialog.h` `Send` shows the pattern (call directly if already on the game thread, otherwise enqueue).
 - Writing chat goes through `PluginChat::Write`, which enqueues for you.
 - State shared between a UI callback and the game thread needs atomics or must be confined to one thread.
+- **The compiler checks this** (`-Wthread-safety`, GWCA's `docs/contracts.md`). GWCA marks its game-thread functions `GWCA_GAME_THREAD`; mark where plugin code runs, with the macros from `<GwcaContracts.h>`: `Update` overrides `GWCA_SAFE_POINT`, UI message, packet and chat command callbacks `GWCA_GAME_THREAD`, `Enqueue` lambdas `[]() GWCA_SAFE_POINT { ... }`, SST's `initialAction`/`isComplete` `GWCA_GAME_THREAD`. A lambda doesn't inherit the marker of the function it's in, and overrides don't inherit it from the base. A warning means a game call from code that isn't on the game thread (`Draw`, `WndProc`) or isn't marked yet: decide which before silencing it.
+- **Getters that can return null** are marked `GWCA_NULLABLE`. `python scripts/build.py --preset debug --target run_speedrun_nullability_analysis` runs clang's analyzer over the plugins and lists every dereference without a check (`tests/analyze_nullability.py`).
 
 ## Plugin architecture
 

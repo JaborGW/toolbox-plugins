@@ -1092,7 +1092,7 @@ void SpeedrunScriptingTools::Initialize(ImGuiContext* ctx, ImGuiAllocFns fns, HM
         else
             triggerScripts(Trigger::ChatMessage, [&](const Script& s){ return !s.triggerData.message.empty() && WStringToString(packet->message).contains(s.triggerData.message); });
     });
-    GW::StoC::RegisterPostPacketCallback<GW::Packet::StoC::DisplayDialogue>(&DisplayDialogue_Entry, [this](GW::HookStatus*, const GW::Packet::StoC::DisplayDialogue* packet) {
+    GW::StoC::RegisterPostPacketCallback<GW::Packet::StoC::DisplayDialogue>(&DisplayDialogue_Entry, [this](GW::HookStatus*, const GW::Packet::StoC::DisplayDialogue* packet) GWCA_GAME_THREAD {
         GW::UI::AsyncDecodeStr(packet->message, &onDisplayDialogDecoded, this);
     });
     GW::StoC::RegisterPacketCallback<GW::Packet::StoC::DungeonReward>(&DungeonReward_Entry, [this](GW::HookStatus*, GW::Packet::StoC::DungeonReward*) 

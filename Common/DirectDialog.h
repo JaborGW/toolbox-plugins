@@ -73,7 +73,7 @@ namespace DirectDialog {
                     return;
                 }
                 pending_dialog = 0;
-                GW::GameThread::Enqueue([pending] {
+                GW::GameThread::Enqueue([pending]() GWCA_SAFE_POINT {
                     if (!GW::Agents::SendDialog(pending)) {
                         DirectDialog::Send(pending);
                     }

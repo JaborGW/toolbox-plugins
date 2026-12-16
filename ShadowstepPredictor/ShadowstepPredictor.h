@@ -22,7 +22,7 @@ public:
     bool* GetVisiblePtr() override { return &visible; }
 
     void Draw(IDirect3DDevice9* device) override;
-    void Update(float) override;
+    void Update(float) GWCA_SAFE_POINT override;
 
     void LoadSettings(const wchar_t*) override;
     void SaveSettings(const wchar_t*) override;

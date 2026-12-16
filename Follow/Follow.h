@@ -13,7 +13,7 @@ public:
     const char* Name() const override { return "FollowPlugin"; }
     const char* Icon() const override { return ICON_FA_RUNNING; }
 
-    void Update(float) override;
+    void Update(float) GWCA_SAFE_POINT override;
 
     void LoadSettings(const wchar_t*) override;
     void SaveSettings(const wchar_t*) override;

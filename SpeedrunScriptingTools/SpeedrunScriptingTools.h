@@ -53,7 +53,7 @@ public:
     const char* Name() const override { return "SpeedrunScriptingTools"; }
     const char* Icon() const override { return ICON_FA_KEYBOARD; }
 
-    void Update(float) override;
+    void Update(float) GWCA_SAFE_POINT override;
 
     void LoadSettings(const wchar_t*) override;
     void SaveSettings(const wchar_t*) override;

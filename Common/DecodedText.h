@@ -33,10 +33,11 @@ namespace DecodedText {
         if (inserted) {
             it->second = std::make_unique<Buffer>();
             it->second->fill(L'\0');
-            const auto request = [key = it->first, buffer = it->second.get()] {
+            const auto request = [key = it->first, buffer = it->second.get()]() GWCA_GAME_THREAD {
                 GW::UI::AsyncDecodeStr(key.c_str(), buffer->data(), buffer->size());
             };
             if (GW::GameThread::IsInGameThread()) {
+                GW::GameThread::AssertOnGameThread();
                 request();
             }
             else {

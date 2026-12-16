@@ -5,6 +5,7 @@
 #include <PluginUtils.h>
 
 #include <PluginBackups.h>
+#include <GwcaContracts.h>
 #include <PluginChat.h>
 #include <PluginFooter.h>
 

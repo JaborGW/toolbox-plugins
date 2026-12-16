@@ -25,8 +25,8 @@ public:
     MoveToAction();
     MoveToAction(InputStream&);
     ActionType type() const final { return ActionType::MoveTo; }
-    void initialAction() final;
-    ActionStatus isComplete() const final;
+    void initialAction() GWCA_GAME_THREAD final;
+    ActionStatus isComplete() const GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost; }
@@ -44,8 +44,8 @@ public:
     MoveToTargetPositionAction() = default;
     MoveToTargetPositionAction(InputStream&);
     ActionType type() const final { return ActionType::MoveToTargetPosition; }
-    void initialAction() final;
-    ActionStatus isComplete() const final;
+    void initialAction() GWCA_GAME_THREAD final;
+    ActionStatus isComplete() const GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost; }
@@ -66,8 +66,8 @@ public:
     MoveInchwiseAction() = default;
     MoveInchwiseAction(InputStream&);
     ActionType type() const final { return ActionType::MoveInchwise; }
-    void initialAction() final;
-    ActionStatus isComplete() const final;
+    void initialAction() GWCA_GAME_THREAD final;
+    ActionStatus isComplete() const GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost; }
@@ -83,8 +83,8 @@ public:
     CastAction() = default;
     CastAction(InputStream&);
     ActionType type() const final { return ActionType::Cast; }
-    void initialAction() final;
-    ActionStatus isComplete() const final;
+    void initialAction() GWCA_GAME_THREAD final;
+    ActionStatus isComplete() const GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
 
@@ -100,8 +100,8 @@ public:
     CastBySlotAction() = default;
     CastBySlotAction(InputStream&);
     ActionType type() const final { return ActionType::CastBySlot; }
-    void initialAction() final;
-    ActionStatus isComplete() const final;
+    void initialAction() GWCA_GAME_THREAD final;
+    ActionStatus isComplete() const GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
 
@@ -119,7 +119,7 @@ public:
     ChangeTargetAction();
     ChangeTargetAction(InputStream&);
     ActionType type() const final { return ActionType::ChangeTarget; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost; }
@@ -139,7 +139,7 @@ public:
     UseItemAction() = default;
     UseItemAction(InputStream&);
     ActionType type() const final { return ActionType::UseItem; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::ImmediateFinish | ActionBehaviourFlag::CanBeRunInOutpost; }
@@ -153,7 +153,7 @@ public:
     EquipItemAction() = default;
     EquipItemAction(InputStream&);
     ActionType type() const final { return ActionType::EquipItem; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::ImmediateFinish | ActionBehaviourFlag::CanBeRunInOutpost; }
@@ -169,7 +169,7 @@ public:
     EquipItemBySlotAction() = default;
     EquipItemBySlotAction(InputStream&);
     ActionType type() const final { return ActionType::EquipItemBySlot; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::ImmediateFinish | ActionBehaviourFlag::CanBeRunInOutpost; }
@@ -184,7 +184,7 @@ public:
     UnequipItemAction() = default;
     UnequipItemAction(InputStream&);
     ActionType type() const final { return ActionType::UnequipItem; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::ImmediateFinish | ActionBehaviourFlag::CanBeRunInOutpost; }
@@ -198,7 +198,7 @@ public:
     SendDialogAction() = default;
     SendDialogAction(InputStream&);
     ActionType type() const final { return ActionType::SendDialog; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::ImmediateFinish | ActionBehaviourFlag::CanBeRunInOutpost; }
@@ -212,9 +212,9 @@ public:
     GoToTargetAction() = default;
     GoToTargetAction(InputStream&);
     ActionType type() const final { return ActionType::GoToTarget; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void finalAction() final;
-    ActionStatus isComplete() const final;
+    ActionStatus isComplete() const GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost; }
@@ -233,8 +233,8 @@ public:
     WaitAction() = default;
     WaitAction(InputStream&);
     ActionType type() const final { return ActionType::Wait; }
-    void initialAction() final;
-    ActionStatus isComplete() const final;
+    void initialAction() GWCA_GAME_THREAD final;
+    ActionStatus isComplete() const GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost; }
@@ -249,7 +249,7 @@ public:
     SendChatAction() = default;
     SendChatAction(InputStream&);
     ActionType type() const final { return ActionType::SendChat; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final;
@@ -264,7 +264,7 @@ public:
     CancelAction() = default;
     CancelAction(InputStream&){}
     ActionType type() const final { return ActionType::Cancel; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost | ActionBehaviourFlag::ImmediateFinish; }
 };
@@ -274,7 +274,7 @@ public:
     DropBuffAction() = default;
     DropBuffAction(InputStream&);
     ActionType type() const final { return ActionType::DropBuff; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
 
@@ -287,8 +287,8 @@ public:
     ConditionedAction() = default;
     ConditionedAction(InputStream&);
     ActionType type() const final { return ActionType::Conditioned; }
-    void initialAction() final;
-    ActionStatus isComplete() const final;
+    void initialAction() GWCA_GAME_THREAD final;
+    ActionStatus isComplete() const GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final;
@@ -306,9 +306,9 @@ public:
     RepopMinipetAction() = default;
     RepopMinipetAction(InputStream&);
     ActionType type() const final { return ActionType::RepopMinipet; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void finalAction() final;
-    ActionStatus isComplete() const final;
+    ActionStatus isComplete() const GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost; }
@@ -327,7 +327,7 @@ public:
     PingHardModeAction() = default;
     PingHardModeAction(InputStream&) : PingHardModeAction(){}
     ActionType type() const final { return ActionType::PingHardMode; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::ImmediateFinish | ActionBehaviourFlag::CanBeRunInOutpost; }
 };
@@ -337,7 +337,7 @@ public:
     PingTargetAction() = default;
     PingTargetAction(InputStream&) : PingTargetAction() {}
     ActionType type() const final { return ActionType::PingTarget; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::ImmediateFinish | ActionBehaviourFlag::CanBeRunInOutpost; }
 
@@ -352,7 +352,7 @@ public:
     AutoAttackTargetAction() = default;
     AutoAttackTargetAction(InputStream&) : AutoAttackTargetAction() {}
     ActionType type() const final { return ActionType::AutoAttackTarget; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
 };
 
@@ -361,7 +361,7 @@ public:
     ChangeWeaponSetAction() = default;
     ChangeWeaponSetAction(InputStream&);
     ActionType type() const final { return ActionType::ChangeWeaponSet; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost; }
@@ -375,7 +375,7 @@ public:
     StoreTargetAction() = default;
     StoreTargetAction(InputStream&);
     ActionType type() const final { return ActionType::StoreTarget; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::ImmediateFinish | ActionBehaviourFlag::CanBeRunInOutpost; }
@@ -389,7 +389,7 @@ public:
     RestoreTargetAction() = default;
     RestoreTargetAction(InputStream&);
     ActionType type() const final { return ActionType::RestoreTarget; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::ImmediateFinish | ActionBehaviourFlag::CanBeRunInOutpost; }
@@ -403,7 +403,7 @@ public:
     StopScriptAction() = default;
     StopScriptAction(InputStream&){}
     ActionType type() const final { return ActionType::StopScript; }
-    ActionStatus isComplete() const final { return ActionStatus::Error; }
+    ActionStatus isComplete() const GWCA_GAME_THREAD final { return ActionStatus::Error; }
     void drawSettings() final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost; }
 };
@@ -413,7 +413,7 @@ public:
     EnterCriticalSectionAction() = default;
     EnterCriticalSectionAction(InputStream&) {}
     ActionType type() const final { return ActionType::EnterCriticalSection; }
-    ActionStatus isComplete() const final { return ActionStatus::CompleteAndEnteringCriticalSection; }
+    ActionStatus isComplete() const GWCA_GAME_THREAD final { return ActionStatus::CompleteAndEnteringCriticalSection; }
     void drawSettings() final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost; }
 };
@@ -423,7 +423,7 @@ public:
     LeaveCriticalSectionAction() = default;
     LeaveCriticalSectionAction(InputStream&) {}
     ActionType type() const final { return ActionType::LeaveCriticalSection; }
-    ActionStatus isComplete() const final { return ActionStatus::CompleteAndLeavingCriticalSection; }
+    ActionStatus isComplete() const GWCA_GAME_THREAD final { return ActionStatus::CompleteAndLeavingCriticalSection; }
     void drawSettings() final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost; }
 };
@@ -433,7 +433,7 @@ public:
     LogOutAction() = default;
     LogOutAction(InputStream&) {}
     ActionType type() const final { return ActionType::LogOut; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost; }
 };
@@ -443,7 +443,7 @@ public:
     UseHeroSkillAction() = default;
     UseHeroSkillAction(InputStream&);
     ActionType type() const final { return ActionType::UseHeroSkill; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
 
@@ -457,7 +457,7 @@ public:
     ClearTargetAction() = default;
     ClearTargetAction(InputStream&) {}
     ActionType type() const final { return ActionType::ClearTarget; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost | ActionBehaviourFlag::ImmediateFinish; }
 };
@@ -467,7 +467,7 @@ public:
     WaitUntilAction() = default;
     WaitUntilAction(InputStream&);
     ActionType type() const final { return ActionType::WaitUntil; }
-    ActionStatus isComplete() const final;
+    ActionStatus isComplete() const GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost; }
@@ -481,7 +481,7 @@ public:
     GWKeyAction() = default;
     GWKeyAction(InputStream&);
     ActionType type() const final { return ActionType::GWKey; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost | ActionBehaviourFlag::ImmediateFinish; }
@@ -495,7 +495,7 @@ public:
     SetVariableAction() = default;
     SetVariableAction(InputStream&);
     ActionType type() const final { return ActionType::SetVariable; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost | ActionBehaviourFlag::ImmediateFinish; }
@@ -511,7 +511,7 @@ public:
     IncrementVariableAction() = default;
     IncrementVariableAction(InputStream&);
     ActionType type() const final { return ActionType::IncrementVariable; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost | ActionBehaviourFlag::ImmediateFinish; }
@@ -525,7 +525,7 @@ public:
     DecrementVariableAction() = default;
     DecrementVariableAction(InputStream&);
     ActionType type() const final { return ActionType::DecrementVariable; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost | ActionBehaviourFlag::ImmediateFinish; }
@@ -539,7 +539,7 @@ public:
     AbandonQuestAction() = default;
     AbandonQuestAction(InputStream&);
     ActionType type() const final { return ActionType::AbandonQuest; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost | ActionBehaviourFlag::ImmediateFinish; }
@@ -553,7 +553,7 @@ public:
     MoveItemToSlotAction() = default;
     MoveItemToSlotAction(InputStream&);
     ActionType type() const final { return ActionType::MoveItemToSlot; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost; }
@@ -571,8 +571,8 @@ public:
     KeyboardMoveAction();
     KeyboardMoveAction(InputStream&);
     ActionType type() const final { return ActionType::KeyboardMove; }
-    void initialAction() final;
-    ActionStatus isComplete() const final;
+    void initialAction() GWCA_GAME_THREAD final;
+    ActionStatus isComplete() const GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost; }
@@ -588,8 +588,8 @@ public:
     RandomAction() = default;
     RandomAction(InputStream&);
     ActionType type() const final { return ActionType::Random; }
-    void initialAction() final;
-    ActionStatus isComplete() const final;
+    void initialAction() GWCA_GAME_THREAD final;
+    ActionStatus isComplete() const GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final;
@@ -604,7 +604,7 @@ public:
     AddHeroAction() = default;
     AddHeroAction(InputStream&);
     ActionType type() const final { return ActionType::AddHero; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost | ActionBehaviourFlag::ImmediateFinish; }
@@ -618,7 +618,7 @@ public:
     KickHeroAction() = default;
     KickHeroAction(InputStream&);
     ActionType type() const final { return ActionType::KickHero; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost | ActionBehaviourFlag::ImmediateFinish; }
@@ -632,7 +632,7 @@ public:
     LoadSkillbarAction() = default;
     LoadSkillbarAction(InputStream&);
     ActionType type() const final { return ActionType::LoadSkillbar; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost | ActionBehaviourFlag::ImmediateFinish; }
@@ -647,7 +647,7 @@ public:
     DropItemAction() = default;
     DropItemAction(InputStream&);
     ActionType type() const final { return ActionType::DropItem; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
 
@@ -660,7 +660,7 @@ public:
     DestroyItemAction() = default;
     DestroyItemAction(InputStream&);
     ActionType type() const final { return ActionType::DestroyItem; }
-    void initialAction() final;
+    void initialAction() GWCA_GAME_THREAD final;
     void drawSettings() final;
     void serialize(OutputStream&) const final;
     ActionBehaviourFlags behaviour() const final { return ActionBehaviourFlag::CanBeRunInOutpost; }

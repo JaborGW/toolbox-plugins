@@ -33,7 +33,7 @@ void FollowPlugin::Update(float)
     if (GW::GetSquareDistance(player->pos, target->pos) < follow_distance * follow_distance) {
         return;
     }
-    GW::GameThread::Enqueue([](void*) {
+    GW::GameThread::Enqueue([](void*) GWCA_SAFE_POINT {
         GW::UI::Keydown(GW::UI::ControlAction::ControlAction_Interact);
     });
 }

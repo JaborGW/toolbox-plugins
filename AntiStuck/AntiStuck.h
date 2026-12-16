@@ -18,7 +18,7 @@ public:
     void Initialize(ImGuiContext* ctx, ImGuiAllocFns allocator_fns, HMODULE toolbox_dll) override;
     void SignalTerminate() override;
     void Terminate() override;
-    void Update(float) override;
+    void Update(float) GWCA_SAFE_POINT override;
     void Draw(IDirect3DDevice9* device) override;
 #ifndef NDEBUG
     bool WndProc(UINT message, WPARAM wparam, LPARAM lparam) override;
