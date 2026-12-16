@@ -16,6 +16,7 @@
 #include <GWCA/Constants/Constants.h>
 
 #include <GWCA/stdlib/ChatMgr.h>
+#include <GWCA/stdlib/GameThreadMgr.h>
 #include <GWCA/stdlib/StoCMgr.h>
 #include <GWCA/Managers/MapMgr.h>
 #include <GWCA/stdlib/UIMgr.h>
@@ -759,8 +760,8 @@ void GWSplits::Draw(IDirect3DDevice9* pDevice)
                             {"reference", timeToString(split.trackedTime)},
                             {"pb", timeToString(split.pbSegmentTime)},
                         };
-                        auto result = replacePlaceholders(splitMessage, std::move(variables));
-                        GW::Chat::SendChat('#', result.c_str());
+                        auto message = replacePlaceholders(splitMessage, std::move(variables));
+                        GW::GameThread::Enqueue([message = std::move(message)] { GW::Chat::SendChat('#', message.c_str()); });
                     }
                 }
 

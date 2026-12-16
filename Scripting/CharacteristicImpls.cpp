@@ -234,9 +234,8 @@ bool DistanceToModelIdCharacteristic::check(const GW::AgentLiving& reference) co
     auto minDistance = std::numeric_limits<float>::max();
     for (const auto& agent : *agents) 
     {
-        if (!agent || !agent->GetIsLivingType()) continue;
-        const auto living = agent->GetAsAgentLiving();
-        if (living->player_number != (uint16_t)modelId) continue;
+        const auto living = agent ? agent->GetAsAgentLiving() : nullptr;
+        if (!living || living->player_number != (uint16_t)modelId) continue;
         minDistance = std::min(minDistance, GW::GetDistance(reference.pos, living->pos));
     }
 
@@ -539,8 +538,8 @@ bool StatusCharacteristic::check(const GW::AgentLiving& agent) const
                 {
                     if (!agent.GetIsCasting() || agent.skill == 0) 
                         return false;
-                    const auto type = GW::SkillbarMgr::GetSkillConstantData((GW::Constants::SkillID)agent.skill)->type;
-                    return skillTypeMatches(skillType, type);
+                    const auto skillData = GW::SkillbarMgr::GetSkillConstantData((GW::Constants::SkillID)agent.skill);
+                    return skillData && skillTypeMatches(skillType, skillData->type);
                 }
             }    
             default:
@@ -727,8 +726,9 @@ void NegationCharacteristic::serialize(OutputStream& stream) const
 }
 bool NegationCharacteristic::check(const GW::AgentLiving& agent) const
 {
-    if (!agent.GetIsLivingType() || !characteristic) return false;
-    return !characteristic->check(*agent.GetAsAgentLiving());
+    const auto living = agent.GetAsAgentLiving();
+    if (!living || !characteristic) return false;
+    return !characteristic->check(*living);
 }
 void NegationCharacteristic::drawSettings()
 {

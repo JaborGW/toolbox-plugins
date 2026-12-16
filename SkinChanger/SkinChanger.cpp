@@ -332,6 +332,9 @@ namespace {
                                          : existing_npc ? ScaleFromPercent(static_cast<uint8_t>(existing_npc->visual_adjustment.scale)) : default_agent_scale;
 
         const auto game_context = GW::GetGameContext();
+        if (!game_context || !game_context->world) {
+            return;
+        }
         const auto& npcs = game_context->world->npcs;
         if (transmo.npc_id >= static_cast<int>(npcs.size()) || !npcs[transmo.npc_id].model_file_id) {
             GW::GameThread::Enqueue([npc_id = transmo.npc_id, model_file_id = *npc_model_file_id, npc_flags = *flags] {

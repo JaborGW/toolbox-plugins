@@ -146,8 +146,9 @@ std::string InstanceInfo::getDecodedAgentName(GW::AgentID id)
     if (!encodedName) 
     {
         const auto agent = GW::Agents::GetAgentByID(id);
-        if (!agent || !agent->GetIsLivingType()) return "";
-        const auto npc = GW::Agents::GetNPCByID(agent->GetAsAgentLiving()->player_number);
+        const auto living = agent ? agent->GetAsAgentLiving() : nullptr;
+        if (!living) return "";
+        const auto npc = GW::Agents::GetNPCByID(living->player_number);
         encodedName = npc ? npc->name_enc : nullptr;
     }
 

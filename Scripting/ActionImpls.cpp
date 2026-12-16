@@ -37,7 +37,6 @@
 
 #include <misc/cpp/imgui_stdlib.h>
 #include <PluginGui.h>
-#include <thread>
 #include <span>
 #include <numbers>
 
@@ -141,19 +140,16 @@ namespace {
     }
     void SafeEquip(GW::Item* item)
     {
-        using namespace std::chrono_literals;
         GW::AgentLiving* p = GW::Agents::GetControlledCharacter();
         if (!item || !p || p->GetIsDead() || p->GetIsKnockedDown() || p->GetIsCasting()) return;
         if (p->skill) {
             GW::GameThread::Enqueue([]{ GW::UI::Keypress(GW::UI::ControlAction_CancelAction); });
-            std::this_thread::sleep_for(10ms);
         }
         if (!p->GetIsIdle() && !p->GetIsMoving()) {
             GW::Agents::Move(p->pos);
-            std::this_thread::sleep_for(10ms);
         }
-        GW::GameThread::Enqueue([item]() {
-            GW::Items::EquipItem(item);
+        GW::GameThread::Enqueue([itemId = item->item_id]() {
+            if (const auto current = GW::Items::GetItemById(itemId)) GW::Items::EquipItem(current);
         });
     }
     const GW::AgentLiving* findAgentWithId(uint32_t id)
@@ -478,7 +474,9 @@ void CastAction::initialAction()
     hasBegunCasting = false;
     hasSkillReady = false;
 
-    const auto skills = std::span<GW::SkillbarSkill>{GW::SkillbarMgr::GetPlayerSkillbar()->skills};
+    const auto skillbar = GW::SkillbarMgr::GetPlayerSkillbar();
+    if (!skillbar) return;
+    const auto skills = std::span<GW::SkillbarSkill>{skillbar->skills};
     const auto skillIt = std::ranges::find_if(skills, [&](const auto& s) { return s.skill_id == id && s.GetRecharge() == 0; });
     if (skillIt == skills.end()) {
         hasSkillReady = false;
@@ -545,8 +543,8 @@ void CastBySlotAction::initialAction()
     if (!hasSkillReady) return;
 
     const auto target = GW::Agents::GetTargetAsAgentLiving();
-    GW::GameThread::Enqueue([this, targetId = target ? target->agent_id : 0]() -> void {
-        GW::SkillbarMgr::UseSkill(slot - 1, targetId);
+    GW::GameThread::Enqueue([skillSlot = slot - 1, targetId = target ? target->agent_id : 0]() -> void {
+        GW::SkillbarMgr::UseSkill(skillSlot, targetId);
     });
 }
 ActionStatus CastBySlotAction::isComplete() const
@@ -781,8 +779,8 @@ void UseItemAction::initialAction()
     const auto item = FindMatchingItem(id);
     if (!item) return;
 
-    GW::GameThread::Enqueue([item]() -> void {
-        GW::Items::UseItem(item);
+    GW::GameThread::Enqueue([itemId = item->item_id]() -> void {
+        if (const auto current = GW::Items::GetItemById(itemId)) GW::Items::UseItem(current);
     });
 }
 void UseItemAction::drawSettings()
@@ -821,7 +819,7 @@ void EquipItemAction::initialAction()
     const auto item = FindMatchingItem(id, hasModstruct ? std::optional{modstruct} : std::nullopt);
     if (!item) return;
 
-    GW::GameThread::Enqueue([item] { SafeEquip(item); });
+    GW::GameThread::Enqueue([itemId = item->item_id] { SafeEquip(GW::Items::GetItemById(itemId)); });
 }
 void EquipItemAction::drawSettings()
 {
@@ -880,8 +878,8 @@ void EquipItemBySlotAction::initialAction()
     const auto item = FindMatchingItem(bag, (uint8_t)slot);
     if (!item) return;
 
-    GW::GameThread::Enqueue([item] {
-        SafeEquip(item);
+    GW::GameThread::Enqueue([itemId = item->item_id] {
+        SafeEquip(GW::Items::GetItemById(itemId));
     });
 }
 void EquipItemBySlotAction::drawSettings()
@@ -921,11 +919,14 @@ void UnequipItemAction::initialAction()
     const auto equippedItemsBag = GW::Items::GetBag(GW::Constants::Bag::Equipped_Items);
     if (!equippedItemsBag || equippedItemsBag->items.size() < (uint32_t)slot + 1) return;
     const auto equippedItem = equippedItemsBag->items[(uint32_t)slot];
+    if (!equippedItem) return;
 
     const auto emptySlot = findEmptyItemSlot();
     if (!emptySlot) return;
 
-    GW::GameThread::Enqueue([equippedItem, bag = emptySlot->first, itemSlot = emptySlot->second]{ GW::Items::MoveItem(equippedItem, bag, itemSlot); });
+    GW::GameThread::Enqueue([itemId = equippedItem->item_id, bag = emptySlot->first, itemSlot = emptySlot->second] {
+        if (const auto current = GW::Items::GetItemById(itemId)) GW::Items::MoveItem(current, bag, itemSlot);
+    });
 }
 void UnequipItemAction::drawSettings()
 {
@@ -985,7 +986,8 @@ void GoToTargetAction::initialAction()
 {
     Action::initialAction();
     
-    target = GW::Agents::GetTargetAsAgentLiving();
+    const auto target = GW::Agents::GetTargetAsAgentLiving();
+    targetId = target ? target->agent_id : 0;
     if (!target || target->allegiance == GW::Constants::Allegiance::Enemy) return;
 
     dialogHasPoppedUp = false;
@@ -997,7 +999,9 @@ void GoToTargetAction::initialAction()
             dialogHasPoppedUp = true;
     });
     
-    GW::GameThread::Enqueue([target = this->target] { GW::Agents::InteractAgent(target); });
+    GW::GameThread::Enqueue([id = targetId] {
+        if (const auto agent = GW::Agents::GetAgentByID(id)) GW::Agents::InteractAgent(agent);
+    });
 }
 void GoToTargetAction::finalAction()
 {
@@ -1014,6 +1018,8 @@ ActionStatus GoToTargetAction::isComplete() const
     {
         case GoToTargetFinishCondition::StoppedMovingNextToTarget: 
         {
+            const auto agent = GW::Agents::GetAgentByID(targetId);
+            const auto target = agent ? agent->GetAsAgentLiving() : nullptr;
             if (!target || target->allegiance == GW::Constants::Allegiance::Enemy) return ActionStatus::Error;
 
             const auto player = GW::Agents::GetControlledCharacter();
@@ -1575,9 +1581,11 @@ ActionStatus RepopMinipetAction::isComplete() const
         const auto item = FindMatchingItem(itemModelId);
         if (!item) return ActionStatus::Error;
         const auto needsToUnpop = instanceInfo.hasMinipetPopped();
-        GW::GameThread::Enqueue([needsToUnpop, item]() -> void {
-            if (needsToUnpop) GW::Items::UseItem(item);
-            GW::Items::UseItem(item);
+        GW::GameThread::Enqueue([needsToUnpop, itemId = item->item_id]() -> void {
+            const auto current = GW::Items::GetItemById(itemId);
+            if (!current) return;
+            if (needsToUnpop) GW::Items::UseItem(current);
+            GW::Items::UseItem(current);
         });
         hasUsedItem = true;
     }
@@ -1691,7 +1699,9 @@ void AutoAttackTargetAction::initialAction()
     const auto currentTarget = GW::Agents::GetTargetAsAgentLiving();
     if (!currentTarget || currentTarget->allegiance != GW::Constants::Allegiance::Enemy) return;
     
-    GW::GameThread::Enqueue([currentTarget]{ GW::Agents::InteractAgent(currentTarget); });
+    GW::GameThread::Enqueue([id = currentTarget->agent_id] {
+        if (const auto agent = GW::Agents::GetAgentByID(id)) GW::Agents::InteractAgent(agent);
+    });
 }
 void AutoAttackTargetAction::drawSettings()
 {
@@ -2171,7 +2181,9 @@ void MoveItemToSlotAction::initialAction()
         return;
     }
 
-    GW::GameThread::Enqueue([item, bag, slot = this->slot] { GW::Items::MoveItem(item, bag, slot); });
+    GW::GameThread::Enqueue([itemId = item->item_id, bagId = bag->bag_id(), slot = this->slot] {
+        if (const auto current = GW::Items::GetItemById(itemId)) GW::Items::MoveItem(current, bagId, slot);
+    });
     
 }
 
@@ -2609,7 +2621,9 @@ void DropItemAction::initialAction()
     const auto item = FindMatchingItem(id);
     if (!item) return;
 
-    GW::GameThread::Enqueue([item]() -> void { GW::Items::DropItem(item, item->quantity); });
+    GW::GameThread::Enqueue([itemId = item->item_id]() -> void {
+        if (const auto current = GW::Items::GetItemById(itemId)) GW::Items::DropItem(current, current->quantity);
+    });
 }
 void DropItemAction::drawSettings()
 {
@@ -2647,7 +2661,7 @@ void DestroyItemAction::initialAction()
     const auto item = FindMatchingItem(id);
     if (!item) return;
 
-    GW::GameThread::Enqueue([item]() -> void { GW::Items::DestroyItem(item->item_id); });
+    GW::GameThread::Enqueue([itemId = item->item_id]() -> void { GW::Items::DestroyItem(itemId); });
 }
 void DestroyItemAction::drawSettings()
 {

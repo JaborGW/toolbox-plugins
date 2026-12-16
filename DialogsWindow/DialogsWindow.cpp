@@ -134,7 +134,7 @@ void DialogsWindow::Update(const float delta)
 void DialogsWindow::SendDialog(const uint32_t dialog_id)
 {
     if (!(use_function_ptr && quest_dialog_sender.Send(dialog_id))) {
-        GW::Agents::SendDialog(dialog_id);
+        GW::GameThread::Enqueue([dialog_id] { GW::Agents::SendDialog(dialog_id); });
     }
 }
 

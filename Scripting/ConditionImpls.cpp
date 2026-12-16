@@ -673,7 +673,9 @@ bool PlayerHasSkillCondition::check() const
                 return skill.GetRecharge() == 0;
             case HasSkillRequirement::ReadyToUse:
                 if (player->skill) return false;
-                const auto& skilldata = *GW::SkillbarMgr::GetSkillConstantData(skill.skill_id);
+                const auto skillConstantData = GW::SkillbarMgr::GetSkillConstantData(skill.skill_id);
+                if (!skillConstantData) return false;
+                const auto& skilldata = *skillConstantData;
                 if (skill.GetRecharge() > 0) return false;
                 if (skill.adrenaline_a < skilldata.adrenaline) return false;
                 if (getEnergyCost(skilldata) > player->energy * player->max_energy) return false;
@@ -735,7 +737,9 @@ bool HeroHasSkillCondition::check() const
             case HasSkillRequirement::ReadyToUse: 
             {
                 if (skillBarSkill->GetRecharge() > 0) return false;
-                const auto& skilldata = *GW::SkillbarMgr::GetSkillConstantData(skillBarSkill->skill_id);
+                const auto skillConstantData = GW::SkillbarMgr::GetSkillConstantData(skillBarSkill->skill_id);
+                if (!skillConstantData) return false;
+                const auto& skilldata = *skillConstantData;
                 if (skillBarSkill->adrenaline_a < skilldata.adrenaline) return false;
                 if (getEnergyCost(skilldata) > player->energy * player->max_energy) return false;
                 
@@ -804,7 +808,9 @@ bool PlayerHasSkillBySlotCondition::check() const
         return skill.GetRecharge() == 0;
     case HasSkillRequirement::ReadyToUse:
         if (player->skill) return false;
-        const auto& skilldata = *GW::SkillbarMgr::GetSkillConstantData(skill.skill_id);
+        const auto skillConstantData = GW::SkillbarMgr::GetSkillConstantData(skill.skill_id);
+        if (!skillConstantData) return false;
+        const auto& skilldata = *skillConstantData;
         if (skill.GetRecharge() > 0) return false;
         if (skill.adrenaline_a < skilldata.adrenaline) return false;
         if (getEnergyCost(skilldata) > player->energy * player->max_energy) return false;

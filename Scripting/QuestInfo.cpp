@@ -83,7 +83,9 @@ std::vector<QuestInfo::Objective> QuestInfo::listObjectives(GW::Constants::Quest
 
 std::vector<QuestInfo::Objective> QuestInfo::listMissionObjectives() const 
 {
-    const auto& objectives = GW::GetWorldContext()->mission_objectives;
+    const auto world = GW::GetWorldContext();
+    if (!world) return {};
+    const auto& objectives = world->mission_objectives;
     std::vector<QuestInfo::Objective> result;
     result.reserve(objectives.size());
 

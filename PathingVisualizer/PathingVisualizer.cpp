@@ -42,7 +42,7 @@ void PathingVisualizer::Update(float)
 {
     const auto target = ShouldRender() ? GW::Agents::GetTargetAsAgentLiving() : nullptr;
     const auto movement = TargetMovement(target);
-    if (!movement) {
+    if (!target || !movement) {
         WorldRenderer::ClearPolyline();
         return;
     }

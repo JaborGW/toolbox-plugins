@@ -222,7 +222,7 @@ public:
 private:
     GoToTargetFinishCondition finishCondition = GoToTargetFinishCondition::DialogOpen;
 
-    const GW::AgentLiving* target = nullptr;
+    GW::AgentID targetId = 0;
     mutable bool dialogHasPoppedUp = false;
 
     inline static int goToTargetActionsRunning = 0;
