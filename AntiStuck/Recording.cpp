@@ -496,7 +496,7 @@ namespace {
             .rotation = agent.rotation_angle,
             .width = agent.width1,
             .height = agent.height1,
-            .animation_speed = agent.animation_speed,
+            .animation_speed = agent.animation_length,
             .weapon_attack_speed = agent.weapon_attack_speed,
             .attack_speed_modifier = agent.attack_speed_modifier,
         };

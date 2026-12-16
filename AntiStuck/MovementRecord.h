@@ -30,7 +30,7 @@ inline const uint8_t* PredictionRecord(const uint32_t agent_id, const size_t byt
         return nullptr;
     }
     const auto prediction = context->agent_array1[agent_id];
-    return GamePatterns::IsReadable(prediction, bytes) ? static_cast<const uint8_t*>(prediction) : nullptr;
+    return GamePatterns::IsReadable(prediction, bytes) ? reinterpret_cast<const uint8_t*>(prediction) : nullptr;
 }
 
 struct EngineClocks {
