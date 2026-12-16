@@ -63,6 +63,7 @@ namespace {
 
     constexpr int earlyResultTimeMs = 10'000;
     constexpr long currentVersion = 11;
+    constexpr const char* fontSizeNames[] = {"Very small", "Small", "Medium", "Large"};
     constexpr auto grey = ImVec4{0.7f, 0.7f, 0.7f, 1.f};
     constexpr auto gold = ImVec4{0.95686f, 0.7882f, 0.f, 1.f};
     constexpr auto white = ImVec4{1.f, 1.f, 1.f, 1.f};
@@ -595,6 +596,10 @@ void GWSplits::resetRun()
     isCurrentRunTracked = false;
 
     segmentStart = 0;
+    runTime = 0;
+    segmentTime = 0;
+    bestPossibleTime = 0;
+    sumOfBest = 0;
     lastSegmentColor = ImGui::ColorConvertFloat4ToU32(white);
     lastSegmentGain = 0;
 
@@ -737,7 +742,9 @@ void GWSplits::Draw(IDirect3DDevice9* pDevice)
                 displaySplits = displaySplits.subspan(std::max(start, 0), std::min(totalSplits, total));
             }
 
-            int previousSplitTime = 0;
+            const auto firstShownIndex = displaySplits.data() - currentSplits.data();
+            int previousSplitTime = firstShownIndex > 0 ? currentSplits[firstShownIndex - 1].currentTime : 0;
+            const Split* currentSplit = currentSplitIt != currentSplits.end() ? &*currentSplitIt : nullptr;
 
             for (const auto& split : displaySplits) {
                 ImGui::TableNextRow();
@@ -765,7 +772,7 @@ void GWSplits::Draw(IDirect3DDevice9* pDevice)
                     }
                 }
 
-                if (&split == &*currentSplitIt) {
+                if (&split == currentSplit) {
                     ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, ImGui::GetColorU32(currentSplitColor));
                 }
 
@@ -780,7 +787,7 @@ void GWSplits::Draw(IDirect3DDevice9* pDevice)
                     ImGui::Text(timeToString(timeDiff, ToStringStyle::SecondsCentiseconds).c_str());
                     ImGui::PopStyleColor();
                 }
-                else if (isCurrentRunTracked && &split == &*currentSplitIt) {
+                else if (isCurrentRunTracked && &split == currentSplit) {
                     const auto currentTime = getRunTime();
                     const auto timeDiff = currentTime - split.trackedTime;
                     if (timeDiff > -earlyResultTimeMs) {
@@ -855,8 +862,6 @@ void GWSplits::Draw(IDirect3DDevice9* pDevice)
 
 void GWSplits::DrawPluginSettings()
 {
-    constexpr const char* fontSizeNames[] = {"Very small", "Small", "Medium", "Large"};
-
     if (GW::Map::GetInstanceType() == GW::Constants::InstanceType::Loading) return;
 
 
@@ -871,7 +876,7 @@ void GWSplits::DrawPluginSettings()
         ImGui::DragInt("Upcoming splits", &upcomingSplits, 1, 0, totalSplits);
     }
 
-    ImGui::Combo("Text size", &fontSizeIndex, fontSizeNames, 4);
+    ImGui::Combo("Text size", &fontSizeIndex, fontSizeNames, static_cast<int>(std::size(fontSizeNames)));
 
     ImGui::PopItemWidth();
     ImGui::InputText("Split message", &splitMessage);
@@ -955,6 +960,7 @@ void GWSplits::loadRuns()
     LoadSetting("showSumOfBest", showSumOfBest);
     LoadSetting("showLastSegment", showLastSegment);
     LoadSetting("fontSize", fontSizeIndex);
+    fontSizeIndex = std::clamp(fontSizeIndex, 0, static_cast<int>(std::size(fontSizeNames)) - 1);
     LoadSetting("splitMessage", splitMessage);
 
     if (std::string read; (LoadSetting("runs", read), !read.empty())) {
