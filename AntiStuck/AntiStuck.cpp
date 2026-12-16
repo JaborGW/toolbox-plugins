@@ -3,7 +3,6 @@
 #include "Resync.h"
 #include "ServerPosition.h"
 
-#include <Hotkeys.h>
 #include <PluginChat.h>
 #include <PluginUtils.h>
 #include <WorldRenderer.h>
@@ -11,7 +10,6 @@
 #include <GWCA/Constants/Constants.h>
 #include <GWCA/Managers/ChatMgr.h>
 #include <GWCA/Managers/MapMgr.h>
-#include <GWCA/Managers/MemoryMgr.h>
 #include <GWCA/Utilities/Hook.h>
 
 #include <imgui.h>
@@ -23,7 +21,10 @@
 #ifndef NDEBUG
 #include "Recording.h"
 
+#include <Hotkeys.h>
+
 #include <GWCA/Managers/GameThreadMgr.h>
+#include <GWCA/Managers/MemoryMgr.h>
 
 #include <Windows.h>
 #include <shellapi.h>
@@ -50,7 +51,6 @@ namespace {
     bool visible = true;
     float show_distance = default_show_distance;
     Resync::AutomaticSettings automatic{.enabled = false, .distance = default_automatic_distance};
-    Hotkeys::Hotkey resync_hotkey;
     GW::HookEntry resync_command_entry;
 
     ImVec4 GapColor(const float gap)
@@ -80,6 +80,7 @@ namespace {
         Resync::Request(Resync::Trigger::Manual);
     }
 
+#ifndef NDEBUG
     void DrawHotkey(const char* label, Hotkeys::Hotkey& hotkey)
     {
         ImGui::PushID(label);
@@ -95,7 +96,6 @@ namespace {
         ImGui::PopID();
     }
 
-#ifndef NDEBUG
     Hotkeys::Hotkey toggle_recording_hotkey;
     Hotkeys::Hotkey mark_hotkey;
     bool show_debug_window = true;
@@ -316,16 +316,12 @@ void AntiStuck::Draw(IDirect3DDevice9* device)
 #endif
 }
 
+#ifndef NDEBUG
 bool AntiStuck::WndProc(const UINT message, const WPARAM wparam, const LPARAM lparam)
 {
     if (GW::Chat::GetIsTyping() || GW::MemoryMgr::GetGWWindowHandle() != GetActiveWindow()) {
         return false;
     }
-    if (Hotkeys::IsTriggered(resync_hotkey, message, wparam, lparam)) {
-        Resync::Request(Resync::Trigger::Manual);
-        return true;
-    }
-#ifndef NDEBUG
     if (Hotkeys::IsTriggered(toggle_recording_hotkey, message, wparam, lparam)) {
         OnGameThread(ToggleRecording);
         return true;
@@ -334,9 +330,9 @@ bool AntiStuck::WndProc(const UINT message, const WPARAM wparam, const LPARAM lp
         AddMark(Recording::Now(), {});
         return true;
     }
-#endif
     return false;
 }
+#endif
 
 void AntiStuck::LoadSettings(const wchar_t* folder)
 {
@@ -345,8 +341,6 @@ void AntiStuck::LoadSettings(const wchar_t* folder)
     LoadSetting("showDistance", show_distance);
     LoadSetting("autoResync", automatic.enabled);
     LoadSetting("autoResyncDistance", automatic.distance);
-    LoadSetting("resyncKey", resync_hotkey.key);
-    LoadSetting("resyncMod", resync_hotkey.modifier);
     show_distance = std::clamp(show_distance, 0.f, max_show_distance);
     automatic.distance = std::clamp(automatic.distance, Resync::minimum_automatic_distance, max_automatic_distance);
 #ifndef NDEBUG
@@ -365,8 +359,6 @@ void AntiStuck::SaveSettings(const wchar_t* folder)
     SaveSetting("showDistance", show_distance);
     SaveSetting("autoResync", automatic.enabled);
     SaveSetting("autoResyncDistance", automatic.distance);
-    SaveSetting("resyncKey", resync_hotkey.key);
-    SaveSetting("resyncMod", resync_hotkey.modifier);
 #ifndef NDEBUG
     SaveSetting("toggleRecordingKey", toggle_recording_hotkey.key);
     SaveSetting("toggleRecordingMod", toggle_recording_hotkey.modifier);
@@ -379,7 +371,7 @@ void AntiStuck::SaveSettings(const wchar_t* folder)
 
 bool AntiStuck::HasEmptySettings() const
 {
-    return visible && show_distance == default_show_distance && !automatic.enabled && automatic.distance == default_automatic_distance && !resync_hotkey.key;
+    return visible && show_distance == default_show_distance && !automatic.enabled && automatic.distance == default_automatic_distance;
 }
 
 void AntiStuck::DrawPluginSettings()
@@ -389,7 +381,7 @@ void AntiStuck::DrawPluginSettings()
     ImGui::SliderFloat("Show when at least this far away", &show_distance, 0.f, max_show_distance, "%.0f units", ImGuiSliderFlags_AlwaysClamp);
     ImGui::Separator();
     ImGui::TextWrapped("/resync moves your character to where the server has you. It only changes what your game client shows; nothing is sent to the server.");
-    DrawHotkey("Resync hotkey", resync_hotkey);
+    ImGui::TextDisabled("For a key, bind /resync with a GWToolbox chat hotkey or an SST script.");
     ImGui::Checkbox("Resync automatically", &automatic.enabled);
     ImGui::BeginDisabled(!automatic.enabled);
     ImGui::SetNextItemWidth(200.f);

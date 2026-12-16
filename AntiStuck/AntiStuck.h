@@ -20,7 +20,9 @@ public:
     void Terminate() override;
     void Update(float) override;
     void Draw(IDirect3DDevice9* device) override;
+#ifndef NDEBUG
     bool WndProc(UINT message, WPARAM wparam, LPARAM lparam) override;
+#endif
 
     void LoadSettings(const wchar_t* folder) override;
     void SaveSettings(const wchar_t* folder) override;
@@ -28,7 +30,7 @@ public:
 protected:
     const char* Version() const override { return "1.0.0"; }
     bool HasEmptySettings() const override;
-    bool HasBackups() const override { return false; }
+    const wchar_t* CommandAlias() const override { return L"antistuck"; }
     void DrawPluginSettings() override;
     std::vector<std::wstring> UnavailableFeatures() const override;
 };
