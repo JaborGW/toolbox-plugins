@@ -73,7 +73,7 @@ Just enough game knowledge to read the code:
 
 ## GWCA
 
-GWCA is the library that wraps the game's memory and functions. The toolbox uses the **official binary GWCA** (4.13.2 at the time of writing; the plugins need at least its headers): headers in the toolbox's `Dependencies/GWCA/include`, the implementation is `gwca.dll` loaded at runtime. You can't patch GWCA; work around it in plugin code.
+GWCA is the library that wraps the game's memory and functions. The toolbox uses the **official binary GWCA** (4.13.2 at the time of writing): headers in the toolbox's `Dependencies/GWCA/include`, the implementation is `gwca.dll` loaded at runtime. You can't patch GWCA; work around it in plugin code. **`gwca.dll` only binds plugins built against its own release** (`GWCA_ValidateApi` compares the ABI version and export schema, in both directions), so plugins load only in a toolbox that ships the GWCA they were built with.
 
 - **GWCA is closed source.** The only sources are the headers in `Dependencies/GWCA` and an old open checkout at [JaborGW/GWCA](https://github.com/JaborGW/GWCA). Patterns, offsets and packet layouts from the old checkout must be checked against a matching old client from the backups (see Installing), not assumed to hold for the current one.
 
