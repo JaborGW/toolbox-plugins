@@ -22,6 +22,8 @@ KINDS = {
     12: "Mark",
     13: "End",
     14: "Estimate",
+    15: "Clocks",
+    16: "OwnPrediction",
 }
 ESTIMATE = struct.Struct("<fffI")
 
@@ -75,6 +77,8 @@ class Recording:
         self.ui_messages = []
         self.marks = []
         self.estimates = []
+        self.clocks = {}
+        self.own_prediction = []
         self.end = None
         self.counts = collections.Counter()
         frame = None
@@ -132,6 +136,11 @@ class Recording:
                 x, y, offset, flags = ESTIMATE.unpack_from(payload)
                 if flags & 1:
                     self.estimates.append((frame, x, y, offset, bool(flags & 2)))
+            elif kind == 15:
+                self.clocks[id(frame)] = struct.unpack_from("<II", payload)
+            elif kind == 16:
+                agent_id = struct.unpack_from("<I", payload)[0]
+                self.own_prediction.append((frame, agent_id, payload[4:]))
 
     def read_templates(self, payload):
         offset = 0
@@ -236,10 +245,11 @@ def write_csvs(recording, folder):
     estimates = {id(frame): (x, y, offset) for frame, x, y, offset, moving in recording.estimates}
     with open(folder / "own.csv", "w", newline="") as out:
         writer = csv.writer(out)
-        writer.writerow(["t", "wall_clock", "instance_time", "map_id", "agent_id", "target_id", "x", "y", "z", "move_x", "move_y", "rotation", "server_x", "server_y", "server_offset"])
+        writer.writerow(["t", "wall_clock", "instance_time", "map_id", "agent_id", "target_id", "x", "y", "z", "move_x", "move_y", "rotation", "server_x", "server_y", "server_offset", "server_mirror_clock", "prediction_clock"])
         for frame, agent_id, x, y, z, vx, vy, rotation in recording.own_track():
             server = estimates.get(id(frame), ("", "", ""))
-            writer.writerow([f"{frame['t']:.4f}", recording.wall_clock(frame["t"]).isoformat(), frame["instance_time"], frame["map_id"], agent_id, frame["target_id"], x, y, z, vx, vy, rotation, *server])
+            clocks = recording.clocks.get(id(frame), ("", ""))
+            writer.writerow([f"{frame['t']:.4f}", recording.wall_clock(frame["t"]).isoformat(), frame["instance_time"], frame["map_id"], agent_id, frame["target_id"], x, y, z, vx, vy, rotation, *server, *clocks])
     with open(folder / "agents.csv", "w", newline="") as out:
         writer = csv.writer(out)
         writer.writerow(["t"] + AGENT_STATE_FIELDS)

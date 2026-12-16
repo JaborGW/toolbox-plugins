@@ -37,6 +37,10 @@ namespace GamePatterns {
     constexpr Assertion SendPacket{"CtoS SendPacket", "MsgConn.cpp", "bytes >= sizeof(dword)"};
     constexpr Assertion GameServerObject{"CtoS game server object", "GcGameCmd.cpp", "No valid case for switch variable 'code'"};
     constexpr Anchor StoCGameServerUse{"\x75\x04\x33\xc0\x5d\xc3\x8b\x41\x08\xa8\x01\x75", "xxxxxxxxxxxx"};
+    constexpr Anchor ResyncAllBody{"\x8b\x48\x08\x8d\x89\xcc\x01\x00\x00\xe9\x00\x00\x00\x00\xcc\xcc", "xxxxxxxxxx????xx"};
+    constexpr uintptr_t resync_all_body_after_start = 5;
+    constexpr Anchor ResyncAllCaller{"\x50\xe8\x00\x00\x00\x00\x83\xc4\x0c\x85\xc0\x75\x05\xe8\x00\x00\x00\x00\x83\x7d\x18\x00", "xx????xxxxxxxx????xxxx"};
+    constexpr uintptr_t resync_all_call_in_caller = 0x0D;
 
     constexpr uint32_t interact_gadget_after_send_dialog = 0x16;
     constexpr uint32_t send_signpost_dialog_after_send_dialog = 0x18;
@@ -185,6 +189,40 @@ namespace GamePatterns {
             return 0;
         }
         return ReadDword(load + 2);
+    }
+
+    inline uintptr_t NearCallTarget(const uintptr_t call)
+    {
+        const auto bytes = reinterpret_cast<const uint8_t*>(call);
+        if (!IsReadable(bytes, 5) || bytes[0] != 0xE8) {
+            return 0;
+        }
+        return call + 5 + static_cast<int32_t>(ReadDword(bytes + 1));
+    }
+
+    // The game's resync-all-agents wrapper has no frame: a call that fetches the agent context, then a tail jump.
+    inline uintptr_t ResyncAllFromBody()
+    {
+        const auto match = FindUnique(ResyncAllBody);
+        return match ? match - resync_all_body_after_start : 0;
+    }
+
+    inline uintptr_t ResyncAllFromCaller()
+    {
+        const auto match = FindUnique(ResyncAllCaller);
+        return match ? NearCallTarget(match + resync_all_call_in_caller) : 0;
+    }
+
+    inline uintptr_t FindResyncAll()
+    {
+        const auto from_body = ResyncAllFromBody();
+        const auto from_caller = ResyncAllFromCaller();
+        if (from_body && from_caller && from_body != from_caller) {
+            return 0;
+        }
+        const auto function = from_body ? from_body : from_caller;
+        const auto first = reinterpret_cast<const uint8_t*>(function);
+        return function && IsCode(function) && IsReadable(first, 1) && (first[0] == 0xE8 || first[0] == 0xE9) ? function : 0;
     }
 
     // The game's own SendAgentDialog tail-calls its sender stub after `pop ebp`; its first bytes may already be a hook's jump.

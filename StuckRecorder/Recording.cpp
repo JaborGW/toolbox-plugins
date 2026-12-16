@@ -49,6 +49,8 @@ namespace {
         Mark,
         End,
         Estimate,
+        Clocks,
+        OwnPrediction,
     };
 
     struct RecordHeader {
@@ -584,6 +586,11 @@ namespace {
             .flags = (estimate.valid ? EstimateValid : 0u) | (estimate.moving ? EstimateMoving : 0u),
         };
         Append(Kind::Estimate, {Bytes(estimate_info)});
+        const auto clocks = ReadEngineClocks();
+        Append(Kind::Clocks, {Bytes(clocks.server_mirror), Bytes(clocks.prediction)});
+        if (const auto prediction = PredictionRecord(own->agent_id, movement_bytes)) {
+            Append(Kind::OwnPrediction, {Bytes(own->agent_id), Bytes(prediction, movement_bytes)});
+        }
         const auto agents = GW::Agents::GetAgentArray();
         if (!agents) {
             return;

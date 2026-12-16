@@ -120,11 +120,29 @@ namespace {
         return {Status::Passed, Hex(server)};
     }
 
+    Result CheckResyncAll()
+    {
+        const auto from_body = GamePatterns::ResyncAllFromBody();
+        const auto from_caller = GamePatterns::ResyncAllFromCaller();
+        const auto function = GamePatterns::FindResyncAll();
+        if (!function) {
+            return {Status::Failed, "not found (body anchor " + Hex(from_body) + ", caller anchor " + Hex(from_caller) + ")"};
+        }
+        const auto agreeing = (from_body == function) + (from_caller == function);
+        Result result{Status::Passed, Hex(function) + ", " + std::to_string(agreeing) + "/2 anchors", function};
+        if (agreeing != 2) {
+            result.status = Status::Warning;
+            result.detail += " (update the anchor that no longer matches)";
+        }
+        return result;
+    }
+
     const Check game_checks[] = {
         {"SendAgentDialog (DirectDialog)", [] { return Function(GamePatterns::FindSendAgentDialog(), "caller pattern"); }},
         {"CtoS SendPacket", [] { return Function(GamePatterns::FindSendPacket(), "assertion"); }},
         {"CtoS game server object", CheckGameServerObject},
         {"StoC game server", CheckStoCGameServer},
+        {"ResyncAll (StuckRecorder sync)", CheckResyncAll},
         {"CtoS send dialog opcode", CheckSendDialogOpcode},
         {"Ping (call target)", [] {
              const GamePatterns::CallTargetPattern call_target;

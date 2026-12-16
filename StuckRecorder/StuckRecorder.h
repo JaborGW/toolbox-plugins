@@ -24,7 +24,7 @@ public:
     void SaveSettings(const wchar_t* folder) override;
 
 protected:
-    const char* Version() const override { return "1.1.0"; }
+    const char* Version() const override { return "1.2.0"; }
     bool HasEmptySettings() const override;
     bool HasBackups() const override { return false; }
     void DrawPluginSettings() override;

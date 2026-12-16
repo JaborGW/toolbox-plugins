@@ -3,6 +3,7 @@
 #include "Recording.h"
 #include "ServerPosition.h"
 
+#include <GamePatterns.h>
 #include <Hotkeys.h>
 #include <PluginChat.h>
 #include <PluginUtils.h>
@@ -136,6 +137,24 @@ namespace {
         GW::GameThread::Enqueue([](void* context) { reinterpret_cast<void (*)()>(context)(); }, reinterpret_cast<void*>(task));
     }
 
+#ifndef NDEBUG
+    using ResyncAll_pt = void(__cdecl*)();
+    ResyncAll_pt resync_all = nullptr;
+    Hotkeys::Hotkey resync_hotkey;
+
+    void Resync()
+    {
+        const auto before = ServerPosition::Current();
+        if (!resync_all || !before.valid) {
+            PluginChat::Write(chat_sender, resync_all ? L"Can't resync right now." : L"The game's resync function wasn't found in this client.");
+            return;
+        }
+        resync_all();
+        const auto index = Recording::Mark(Recording::Now(), std::format("resync, gap before {:.0f}", before.offset));
+        PluginChat::Write(chat_sender, std::format(L"Resynced, gap before was {:.0f} units{}", before.offset, index ? std::format(L" (mark {})", index) : L""));
+    }
+#endif
+
     void __cdecl OnCommand(GW::HookStatus*, const wchar_t*, const int argc, const LPWSTR* argv)
     {
         const auto action = argc < 2 ? std::wstring() : PluginUtils::ToLower(std::wstring(argv[1]));
@@ -155,6 +174,11 @@ namespace {
             }
             AddMark(Recording::Now(), PluginUtils::WStringToString(note));
         }
+#ifndef NDEBUG
+        else if (action == L"sync") {
+            OnGameThread(Resync);
+        }
+#endif
         else {
             PluginChat::Write(chat_sender, L"Usage: /stuckrec [start|stop|mark [note]]. Without an argument it starts or stops a recording.");
         }
@@ -180,6 +204,9 @@ void StuckRecorder::Initialize(ImGuiContext* ctx, const ImGuiAllocFns allocator_
 {
     SpeedrunPlugin::Initialize(ctx, allocator_fns, toolbox_dll);
     plugin_version = Version();
+#ifndef NDEBUG
+    resync_all = reinterpret_cast<ResyncAll_pt>(GamePatterns::FindResyncAll());
+#endif
     Recording::Initialize();
     ServerPosition::Initialize();
     GW::Chat::CreateCommand(&command_entry, L"stuckrec", OnCommand);
@@ -214,6 +241,11 @@ void StuckRecorder::Draw(IDirect3DDevice9* device)
     if (ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags(ImGuiWindowFlags_AlwaysAutoResize))) {
         DrawOffset();
         ImGui::Checkbox("Show where the server has you", &show_server_position);
+#ifndef NDEBUG
+        if (ImGui::Button("Resync now (debug)")) {
+            OnGameThread(Resync);
+        }
+#endif
         ImGui::Separator();
         const auto stats = Recording::GetStats();
         if (stats.recording) {
@@ -256,6 +288,12 @@ bool StuckRecorder::WndProc(const UINT message, const WPARAM wparam, const LPARA
         AddMark(Recording::Now(), {});
         return true;
     }
+#ifndef NDEBUG
+    if (Hotkeys::IsTriggered(resync_hotkey, message, wparam, lparam)) {
+        OnGameThread(Resync);
+        return true;
+    }
+#endif
     return false;
 }
 
@@ -268,6 +306,10 @@ void StuckRecorder::LoadSettings(const wchar_t* folder)
     LoadSetting("markKey", mark_hotkey.key);
     LoadSetting("markMod", mark_hotkey.modifier);
     LoadSetting("showServerPosition", show_server_position);
+#ifndef NDEBUG
+    LoadSetting("resyncKey", resync_hotkey.key);
+    LoadSetting("resyncMod", resync_hotkey.modifier);
+#endif
 }
 
 void StuckRecorder::SaveSettings(const wchar_t* folder)
@@ -277,6 +319,10 @@ void StuckRecorder::SaveSettings(const wchar_t* folder)
     SaveSetting("markKey", mark_hotkey.key);
     SaveSetting("markMod", mark_hotkey.modifier);
     SaveSetting("showServerPosition", show_server_position);
+#ifndef NDEBUG
+    SaveSetting("resyncKey", resync_hotkey.key);
+    SaveSetting("resyncMod", resync_hotkey.modifier);
+#endif
     SpeedrunPlugin::SaveSettings(folder);
 }
 
@@ -290,11 +336,20 @@ void StuckRecorder::DrawPluginSettings()
     ImGui::Checkbox("Show where the server has you (while the window is open)", &show_server_position);
     DrawHotkey("Start/stop recording", toggle_hotkey);
     DrawHotkey("Mark", mark_hotkey);
+#ifndef NDEBUG
+    DrawHotkey("Resync (debug)", resync_hotkey);
+#endif
     ImGui::TextDisabled("Chat: /stuckrec [start|stop|mark [note]]");
     ImGui::TextDisabled("Recordings go to %s", PluginUtils::WStringToString(recordings_folder.wstring()).c_str());
 }
 
 std::vector<std::wstring> StuckRecorder::UnavailableFeatures() const
 {
-    return Recording::UnavailableFeatures();
+    auto features = Recording::UnavailableFeatures();
+#ifndef NDEBUG
+    if (!resync_all) {
+        features.emplace_back(L"resync (debug)");
+    }
+#endif
+    return features;
 }
