@@ -364,7 +364,7 @@ namespace WorldRenderer {
 
     void AddCircle(const GW::GamePos center, const float radius, const unsigned int color, const bool filled, const std::optional<int> ms_to_show)
     {
-        AddEllipse(center, {1.f, 1.f}, radius, radius, color, filled, ms_to_show);
+        AddEllipse(center, {1.f, 0.f}, radius, radius, color, filled, ms_to_show);
     }
 
     void AddEllipse(const GW::GamePos center, const GW::Vec2f a_direction, const float a, const float b, const unsigned int color, const bool filled, const std::optional<int> ms_to_show)
