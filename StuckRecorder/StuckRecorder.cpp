@@ -1,13 +1,17 @@
 #include "StuckRecorder.h"
 
 #include "Recording.h"
+#include "ServerPosition.h"
 
 #include <Hotkeys.h>
 #include <PluginChat.h>
 #include <PluginUtils.h>
+#include <WorldRenderer.h>
 
+#include <GWCA/Constants/Constants.h>
 #include <GWCA/Managers/ChatMgr.h>
 #include <GWCA/Managers/GameThreadMgr.h>
+#include <GWCA/Managers/MapMgr.h>
 #include <GWCA/Managers/MemoryMgr.h>
 #include <GWCA/Utilities/Hook.h>
 
@@ -29,11 +33,48 @@ DLLAPI ToolboxPlugin* ToolboxPluginInstance()
 namespace {
     constexpr auto chat_sender = L"Stuck Recorder";
 
+    constexpr float marker_radius = 40.f;
+    constexpr float small_offset = 40.f;
+    constexpr float large_offset = 100.f;
+
     Hotkeys::Hotkey toggle_hotkey;
     Hotkeys::Hotkey mark_hotkey;
+    bool show_server_position = true;
     std::filesystem::path recordings_folder;
     std::string plugin_version;
     GW::HookEntry command_entry;
+
+    ImVec4 OffsetColor(const float offset)
+    {
+        if (offset < small_offset) {
+            return {0.3f, 0.9f, 0.3f, 1.f};
+        }
+        return offset < large_offset ? ImVec4{1.f, 0.85f, 0.2f, 1.f} : ImVec4{1.f, 0.3f, 0.25f, 1.f};
+    }
+
+    void DrawServerPosition(IDirect3DDevice9* device)
+    {
+        WorldRenderer::Clear();
+        const auto estimate = ServerPosition::Current();
+        if (!show_server_position || !estimate.valid || GW::Map::GetInstanceType() == GW::Constants::InstanceType::Loading) {
+            WorldRenderer::ClearPolyline();
+            return;
+        }
+        const auto color = ImGui::ColorConvertFloat4ToU32(OffsetColor(estimate.offset));
+        WorldRenderer::AddCircle(estimate.server, marker_radius, color, false);
+        WorldRenderer::SetPolyline({estimate.client, estimate.server}, color);
+        WorldRenderer::Draw(device);
+    }
+
+    void DrawOffset()
+    {
+        const auto estimate = ServerPosition::Current();
+        if (!estimate.valid) {
+            ImGui::TextDisabled("Server position: unknown");
+            return;
+        }
+        ImGui::TextColored(OffsetColor(estimate.offset), "Server position: %.0f units from you", estimate.offset);
+    }
 
     std::wstring FormatDuration(const double seconds)
     {
@@ -140,6 +181,7 @@ void StuckRecorder::Initialize(ImGuiContext* ctx, const ImGuiAllocFns allocator_
     SpeedrunPlugin::Initialize(ctx, allocator_fns, toolbox_dll);
     plugin_version = Version();
     Recording::Initialize();
+    ServerPosition::Initialize();
     GW::Chat::CreateCommand(&command_entry, L"stuckrec", OnCommand);
 }
 
@@ -147,20 +189,32 @@ void StuckRecorder::SignalTerminate()
 {
     GW::Chat::DeleteCommand(&command_entry, L"stuckrec");
     Recording::Terminate();
+    ServerPosition::Terminate();
     SpeedrunPlugin::SignalTerminate();
+}
+
+void StuckRecorder::Terminate()
+{
+    WorldRenderer::Terminate();
+    SpeedrunPlugin::Terminate();
 }
 
 void StuckRecorder::Update(float)
 {
+    ServerPosition::Update();
     Recording::Update();
 }
 
-void StuckRecorder::Draw(IDirect3DDevice9*)
+void StuckRecorder::Draw(IDirect3DDevice9* device)
 {
     if (!GetVisiblePtr() || !*GetVisiblePtr()) {
         return;
     }
+    DrawServerPosition(device);
     if (ImGui::Begin(Name(), GetVisiblePtr(), GetWinFlags(ImGuiWindowFlags_AlwaysAutoResize))) {
+        DrawOffset();
+        ImGui::Checkbox("Show where the server has you", &show_server_position);
+        ImGui::Separator();
         const auto stats = Recording::GetStats();
         if (stats.recording) {
             if (ImGui::Button(ICON_FA_STOP " Stop")) {
@@ -213,6 +267,7 @@ void StuckRecorder::LoadSettings(const wchar_t* folder)
     LoadSetting("toggleMod", toggle_hotkey.modifier);
     LoadSetting("markKey", mark_hotkey.key);
     LoadSetting("markMod", mark_hotkey.modifier);
+    LoadSetting("showServerPosition", show_server_position);
 }
 
 void StuckRecorder::SaveSettings(const wchar_t* folder)
@@ -221,16 +276,18 @@ void StuckRecorder::SaveSettings(const wchar_t* folder)
     SaveSetting("toggleMod", toggle_hotkey.modifier);
     SaveSetting("markKey", mark_hotkey.key);
     SaveSetting("markMod", mark_hotkey.modifier);
+    SaveSetting("showServerPosition", show_server_position);
     SpeedrunPlugin::SaveSettings(folder);
 }
 
 bool StuckRecorder::HasEmptySettings() const
 {
-    return HasDefaultWindowSettings() && !toggle_hotkey.key && !mark_hotkey.key;
+    return HasDefaultWindowSettings() && !toggle_hotkey.key && !mark_hotkey.key && show_server_position;
 }
 
 void StuckRecorder::DrawPluginSettings()
 {
+    ImGui::Checkbox("Show where the server has you (while the window is open)", &show_server_position);
     DrawHotkey("Start/stop recording", toggle_hotkey);
     DrawHotkey("Mark", mark_hotkey);
     ImGui::TextDisabled("Chat: /stuckrec [start|stop|mark [note]]");

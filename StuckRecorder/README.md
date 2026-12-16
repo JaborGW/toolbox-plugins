@@ -10,9 +10,15 @@ Records what the game client knows about your position, the agents around you, a
 - Recordings are saved to `<plugins folder>/StuckRecordings/<date>_<time>_<process id>.gwrec`. "Open recordings folder" in the window opens it.
 - About 10 MB per minute in combat. Recording while two clients run on the same PC works; the timestamps of both recordings share one clock.
 
+## Where the server has you
+
+While the window is open, a ring on the ground marks where the server most likely has your character, with a line to where your client shows you. The window shows the distance: green below 40 units, yellow below 100, red above. Turn the ring off with "Show where the server has you".
+
+The estimate comes from your own client: the game keeps the server's last movement update about your character (where you were and where you're heading), and the plugin moves that position toward the destination at your server-side speed until the next update. In recordings so far it agreed with every melee attack the server started on you. It's experimental; a complete stuck hasn't been checked yet.
+
 ## What is recorded
 
-- Up to 60 times a second: map, instance time, your target, and your own character's full agent data and movement record.
+- Up to 60 times a second: map, instance time, your target, your own character's full agent data and movement record, and the estimated server position.
 - 20 times a second: position, movement, rotation, health, state, weapon and model of every living agent in compass range.
 - 4 times a second: the movement record of every agent within spirit range.
 - Every packet the server sends, in full.
@@ -27,7 +33,7 @@ Records what the game client knows about your position, the agents around you, a
 python read_recording.py <file.gwrec> [--csv <folder>] [--jump <units>]
 ```
 
-prints a summary: start time, duration, marks, jumps of your own position that your movement doesn't explain (the snap-backs), and the packet and message counts. `--csv` writes `own.csv`, `agents.csv`, `server_packets.csv`, `client_packets.csv` and `marks.csv`.
+prints a summary: start time, duration, marks, jumps of your own position (teleports by the server, or unexplained ones such as snap-backs), stretches where the estimated server position was far from you, and the packet and message counts. `--csv` writes `own.csv` (with the estimated server position), `agents.csv`, `server_packets.csv`, `client_packets.csv` and `marks.csv`.
 
 ## File format
 

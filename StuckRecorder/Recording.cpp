@@ -1,5 +1,8 @@
 #include "Recording.h"
 
+#include "MovementRecord.h"
+#include "ServerPosition.h"
+
 #include <GamePatterns.h>
 
 #include <GWCA/Constants/Constants.h>
@@ -45,6 +48,7 @@ namespace {
         UiMessage,
         Mark,
         End,
+        Estimate,
     };
 
     struct RecordHeader {
@@ -133,6 +137,19 @@ namespace {
         uint32_t reserved;
     };
     static_assert(sizeof(EndInfo) == 32);
+
+    enum EstimateFlags : uint32_t {
+        EstimateValid = 0x1,
+        EstimateMoving = 0x2,
+    };
+
+    struct EstimateInfo {
+        float server_x;
+        float server_y;
+        float offset;
+        uint32_t flags;
+    };
+    static_assert(sizeof(EstimateInfo) == 16);
 
     struct HandlerEntry {
         const uint32_t* fields;
@@ -447,16 +464,6 @@ namespace {
         Append(Kind::UiMessage, {Bytes(now), Bytes(message), Bytes(wparam_value), Bytes(wparam, bytes)});
     }
 
-    const uint8_t* MovementRecord(const uint32_t agent_id)
-    {
-        const auto context = GW::GetAgentContext();
-        if (!context || agent_id >= context->agent_movement.size()) {
-            return nullptr;
-        }
-        const auto movement = context->agent_movement[agent_id];
-        return GamePatterns::IsReadable(movement, movement_bytes) ? reinterpret_cast<const uint8_t*>(movement) : nullptr;
-    }
-
     AgentState Describe(const GW::AgentLiving& agent)
     {
         return {
@@ -522,7 +529,7 @@ namespace {
             if (!living || living->agent_id == own.agent_id || !IsInMovementSnapshotRange(*living, own)) {
                 continue;
             }
-            const auto movement = MovementRecord(living->agent_id);
+            const auto movement = MovementRecord(living->agent_id, movement_bytes);
             if (!movement) {
                 continue;
             }
@@ -566,9 +573,17 @@ namespace {
             return;
         }
         Append(Kind::OwnAgent, {Bytes(own->agent_id), Bytes(own, sizeof(GW::AgentLiving))});
-        if (const auto movement = MovementRecord(own->agent_id)) {
+        if (const auto movement = MovementRecord(own->agent_id, movement_bytes)) {
             Append(Kind::OwnMovement, {Bytes(own->agent_id), Bytes(movement, movement_bytes)});
         }
+        const auto estimate = ServerPosition::Current();
+        const EstimateInfo estimate_info{
+            .server_x = estimate.server.x,
+            .server_y = estimate.server.y,
+            .offset = estimate.offset,
+            .flags = (estimate.valid ? EstimateValid : 0u) | (estimate.moving ? EstimateMoving : 0u),
+        };
+        Append(Kind::Estimate, {Bytes(estimate_info)});
         const auto agents = GW::Agents::GetAgentArray();
         if (!agents) {
             return;

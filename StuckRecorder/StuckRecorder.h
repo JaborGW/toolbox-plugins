@@ -15,6 +15,7 @@ public:
 
     void Initialize(ImGuiContext* ctx, ImGuiAllocFns allocator_fns, HMODULE toolbox_dll) override;
     void SignalTerminate() override;
+    void Terminate() override;
     void Update(float) override;
     void Draw(IDirect3DDevice9* device) override;
     bool WndProc(UINT message, WPARAM wparam, LPARAM lparam) override;
@@ -23,7 +24,7 @@ public:
     void SaveSettings(const wchar_t* folder) override;
 
 protected:
-    const char* Version() const override { return "1.0.0"; }
+    const char* Version() const override { return "1.1.0"; }
     bool HasEmptySettings() const override;
     bool HasBackups() const override { return false; }
     void DrawPluginSettings() override;

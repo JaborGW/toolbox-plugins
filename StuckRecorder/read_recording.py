@@ -21,7 +21,9 @@ KINDS = {
     11: "UiMessage",
     12: "Mark",
     13: "End",
+    14: "Estimate",
 }
+ESTIMATE = struct.Struct("<fffI")
 
 SESSION = struct.Struct("<qqQIIIIII16s")
 FRAME = struct.Struct("<qIIIIIIII")
@@ -72,6 +74,7 @@ class Recording:
         self.client_packets = []
         self.ui_messages = []
         self.marks = []
+        self.estimates = []
         self.end = None
         self.counts = collections.Counter()
         frame = None
@@ -125,6 +128,10 @@ class Recording:
                 self.marks.append((self.seconds(qpc), index, payload[12:].decode("utf-8", "replace")))
             elif kind == 13:
                 self.end = dict(zip("qpc utc_end server_packets client_packets marks".split(), END.unpack_from(payload)[:5]))
+            elif kind == 14:
+                x, y, offset, flags = ESTIMATE.unpack_from(payload)
+                if flags & 1:
+                    self.estimates.append((frame, x, y, offset, bool(flags & 2)))
 
     def read_templates(self, payload):
         offset = 0
@@ -149,6 +156,19 @@ class Recording:
             rotation = struct.unpack_from("<f", raw, OWN_ROTATION_OFFSET)[0]
             yield frame, agent_id, x, y, z, vx, vy, rotation
 
+    def offset_stretches(self, threshold, gap=0.5):
+        stretch = None
+        for frame, x, y, offset, moving in self.estimates:
+            if offset > threshold:
+                if stretch and frame["t"] - stretch[1] <= gap:
+                    stretch = (stretch[0], frame["t"], max(stretch[2], offset))
+                else:
+                    if stretch:
+                        yield stretch
+                    stretch = (frame["t"], frame["t"], offset)
+        if stretch:
+            yield stretch
+
     def position_updates(self, agent_id):
         return [t for t, header, raw in self.server_packets if header == UPDATE_POSITION and struct.unpack_from("<I", raw, 4)[0] == agent_id]
 
@@ -167,7 +187,7 @@ class Recording:
             previous = (frame, agent_id, x, y)
 
 
-def print_summary(recording, jump_threshold):
+def print_summary(recording, jump_threshold, offset_threshold):
     session = recording.session
     duration = recording.frames[-1]["t"] if recording.frames else 0
     print(f"File:      {recording.path.name}")
@@ -188,6 +208,11 @@ def print_summary(recording, jump_threshold):
         cause = "server moved you (skill or teleport)" if teleported else "UNEXPLAINED"
         print(f"  {t:9.3f} s  {recording.wall_clock(t):%H:%M:%S.%f}  ({x0:8.1f}, {y0:8.1f}) -> ({x1:8.1f}, {y1:8.1f})  {distance:6.1f} units (movement explains {expected:5.1f})  {cause}")
     print()
+    if recording.estimates:
+        print(f"Stretches where the estimated server position was more than {offset_threshold:g} units from you:")
+        for start, end, largest in recording.offset_stretches(offset_threshold):
+            print(f"  {start:9.3f} - {end:9.3f} s  {recording.wall_clock(start):%H:%M:%S}  ({end - start:5.1f} s, up to {largest:6.1f} units)")
+        print()
     with_content = collections.Counter(header for _, header, _ in recording.server_packets)
     headers = with_content + collections.Counter(header for _, header in recording.server_headers)
     print("Server packets by header (most frequent):")
@@ -208,11 +233,13 @@ def print_summary(recording, jump_threshold):
 def write_csvs(recording, folder):
     folder = pathlib.Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
+    estimates = {id(frame): (x, y, offset) for frame, x, y, offset, moving in recording.estimates}
     with open(folder / "own.csv", "w", newline="") as out:
         writer = csv.writer(out)
-        writer.writerow(["t", "wall_clock", "instance_time", "map_id", "agent_id", "target_id", "x", "y", "z", "move_x", "move_y", "rotation"])
+        writer.writerow(["t", "wall_clock", "instance_time", "map_id", "agent_id", "target_id", "x", "y", "z", "move_x", "move_y", "rotation", "server_x", "server_y", "server_offset"])
         for frame, agent_id, x, y, z, vx, vy, rotation in recording.own_track():
-            writer.writerow([f"{frame['t']:.4f}", recording.wall_clock(frame["t"]).isoformat(), frame["instance_time"], frame["map_id"], agent_id, frame["target_id"], x, y, z, vx, vy, rotation])
+            server = estimates.get(id(frame), ("", "", ""))
+            writer.writerow([f"{frame['t']:.4f}", recording.wall_clock(frame["t"]).isoformat(), frame["instance_time"], frame["map_id"], agent_id, frame["target_id"], x, y, z, vx, vy, rotation, *server])
     with open(folder / "agents.csv", "w", newline="") as out:
         writer = csv.writer(out)
         writer.writerow(["t"] + AGENT_STATE_FIELDS)
@@ -242,11 +269,12 @@ def main():
     parser = argparse.ArgumentParser(description="Summarise a StuckRecorder recording (.gwrec).")
     parser.add_argument("recordings", nargs="+")
     parser.add_argument("--jump", type=float, default=60.0, help="report own position jumps larger than this many units beyond the movement speed")
+    parser.add_argument("--offset", type=float, default=100.0, help="report stretches where the estimated server position was more than this many units from you")
     parser.add_argument("--csv", help="write CSV files for each recording into this folder")
     args = parser.parse_args()
     for path in args.recordings:
         recording = Recording(path)
-        print_summary(recording, args.jump)
+        print_summary(recording, args.jump, args.offset)
         if args.csv:
             write_csvs(recording, pathlib.Path(args.csv) / recording.path.stem)
         print()
