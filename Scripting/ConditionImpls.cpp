@@ -86,7 +86,7 @@ namespace {
     }
 
     enum class WeaponRequirement : uint32_t { Axe = 1, Bow = 2, Dagger = 8, Hammer = 16, Scythe = 32, Spear = 64, Ranged = 70, Sword = 128 };
-    enum class EquippedWeaponType : uint16_t { Bow = 1, Axe = 2, Hammer = 3, Daggers = 4, Scythe = 5, Spear = 6, Sword = 7, Wand = 10, StaffA = 12, StaffB = 14 };
+    enum class EquippedWeaponType : uint16_t { Bow = 1, Axe = 2, Hammer = 3, Daggers = 4, Scythe = 5, Spear = 6, Sword = 7, StaffC = 8, Wand = 10, StaffA = 12, StaffB = 14 };
 
     bool weaponFulfillsRequirement(EquippedWeaponType weapon, WeaponRequirement req, GW::Constants::SkillType type) 
     {
@@ -97,6 +97,7 @@ namespace {
                 case EquippedWeaponType::Wand:
                 case EquippedWeaponType::StaffA:
                 case EquippedWeaponType::StaffB:
+                case EquippedWeaponType::StaffC:
                     return true;
                 case EquippedWeaponType::Axe:
                 case EquippedWeaponType::Hammer:
