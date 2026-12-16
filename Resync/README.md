@@ -1,4 +1,4 @@
-# Anti-Stuck
+# Resync
 
 Guild Wars shows your character where your game client predicts it, not where the game server has it. Usually the two agree. When you run through enemies, they can drift apart: the server blocks you on a body your client let you through (or the other way round), and you keep running on your screen while enemies attack the spot the server has you at. Eventually the client snaps you back. That's a "stuck".
 
@@ -7,7 +7,7 @@ Guild Wars shows your character where your game client predicts it, not where th
 - **Shows the server position.** A ring on the ground marks where the server has your character, with a line to where your screen shows you. It appears only when the two are at least a set distance apart (default 100 units, adjustable down to 0). Colour: green below 40 units, yellow below 100, red from 100. Turn it off with the plugin's "Visible" checkbox in the toolbox plugin list.
 - **`/resync`** moves your character to where the server has it, the same thing the game does when it snaps you back. To use it from a key, bind `/resync` with a GWToolbox chat hotkey or an SST script.
 - **Automatic resync** (off by default): resyncs whenever the server position stays at least a set distance away (default 150 units, minimum 75) for a quarter of a second, at most once per second.
-- **Settings backups** like the other speedrun plugins: `/restore anti-stuck` (or `/restore antistuck`) brings back earlier settings.
+- **Settings backups** like the other speedrun plugins: `/restore resync` brings back earlier settings.
 
 A resync only changes what your game client shows. Nothing is sent to the server, which had you there all along.
 

@@ -142,7 +142,7 @@ namespace {
         {"CtoS SendPacket", [] { return Function(GamePatterns::FindSendPacket(), "assertion"); }},
         {"CtoS game server object", CheckGameServerObject},
         {"StoC game server", CheckStoCGameServer},
-        {"ResyncAll (Anti-Stuck resync)", CheckResyncAll},
+        {"ResyncAll (Resync)", CheckResyncAll},
         {"CtoS send dialog opcode", CheckSendDialogOpcode},
         {"Ping (call target)", [] {
              const GamePatterns::CallTargetPattern call_target;

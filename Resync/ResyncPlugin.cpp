@@ -1,4 +1,4 @@
-#include "AntiStuck.h"
+#include "ResyncPlugin.h"
 
 #include "Resync.h"
 #include "ServerPosition.h"
@@ -31,12 +31,12 @@
 
 DLLAPI ToolboxPlugin* ToolboxPluginInstance()
 {
-    static AntiStuck instance;
+    static ResyncPlugin instance;
     return &instance;
 }
 
 namespace {
-    constexpr auto chat_sender = L"Anti-Stuck";
+    constexpr auto chat_sender = L"Resync";
     constexpr float marker_radius = 30.f;
     constexpr float small_gap = 40.f;
     constexpr float large_gap = 100.f;
@@ -184,7 +184,7 @@ namespace {
         if (!show_debug_window) {
             return;
         }
-        if (ImGui::Begin("Anti-Stuck (debug)", &show_debug_window, ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (ImGui::Begin("Resync (debug)", &show_debug_window, ImGuiWindowFlags_AlwaysAutoResize)) {
             const auto estimate = ServerPosition::Current();
             if (estimate.valid) {
                 ImGui::TextColored(GapColor(estimate.offset), "Server position: %.0f units from you", estimate.offset);
@@ -237,12 +237,12 @@ namespace {
     }
 }
 
-bool* AntiStuck::GetVisiblePtr()
+bool* ResyncPlugin::GetVisiblePtr()
 {
     return &visible;
 }
 
-void AntiStuck::Initialize(ImGuiContext* ctx, const ImGuiAllocFns allocator_fns, const HMODULE toolbox_dll)
+void ResyncPlugin::Initialize(ImGuiContext* ctx, const ImGuiAllocFns allocator_fns, const HMODULE toolbox_dll)
 {
     SpeedrunPlugin::Initialize(ctx, allocator_fns, toolbox_dll);
     Resync::Initialize();
@@ -255,7 +255,7 @@ void AntiStuck::Initialize(ImGuiContext* ctx, const ImGuiAllocFns allocator_fns,
 #endif
 }
 
-void AntiStuck::SignalTerminate()
+void ResyncPlugin::SignalTerminate()
 {
     GW::Chat::DeleteCommand(&resync_command_entry, L"resync");
 #ifndef NDEBUG
@@ -266,13 +266,13 @@ void AntiStuck::SignalTerminate()
     SpeedrunPlugin::SignalTerminate();
 }
 
-void AntiStuck::Terminate()
+void ResyncPlugin::Terminate()
 {
     WorldRenderer::Terminate();
     SpeedrunPlugin::Terminate();
 }
 
-void AntiStuck::Update(float)
+void ResyncPlugin::Update(float)
 {
     ServerPosition::Update();
 #ifndef NDEBUG
@@ -283,7 +283,7 @@ void AntiStuck::Update(float)
     }
 }
 
-void AntiStuck::Draw(IDirect3DDevice9* device)
+void ResyncPlugin::Draw(IDirect3DDevice9* device)
 {
     if (!visible) {
         return;
@@ -294,7 +294,7 @@ void AntiStuck::Draw(IDirect3DDevice9* device)
 #endif
 }
 
-void AntiStuck::LoadSettings(const wchar_t* folder)
+void ResyncPlugin::LoadSettings(const wchar_t* folder)
 {
     SpeedrunPlugin::LoadSettings(folder);
     LoadSetting("visible", visible);
@@ -309,7 +309,7 @@ void AntiStuck::LoadSettings(const wchar_t* folder)
 #endif
 }
 
-void AntiStuck::SaveSettings(const wchar_t* folder)
+void ResyncPlugin::SaveSettings(const wchar_t* folder)
 {
     SaveSetting("visible", visible);
     SaveSetting("showDistance", show_distance);
@@ -321,12 +321,12 @@ void AntiStuck::SaveSettings(const wchar_t* folder)
     SpeedrunPlugin::SaveSettings(folder);
 }
 
-bool AntiStuck::HasEmptySettings() const
+bool ResyncPlugin::HasEmptySettings() const
 {
     return visible && show_distance == default_show_distance && !automatic.enabled && automatic.distance == default_automatic_distance;
 }
 
-void AntiStuck::DrawPluginSettings()
+void ResyncPlugin::DrawPluginSettings()
 {
     ImGui::TextWrapped("When the game server has your character somewhere else than your screen shows, a ring marks where the server has you, with a line to your character.");
     ImGui::SetNextItemWidth(200.f);
@@ -349,7 +349,7 @@ void AntiStuck::DrawPluginSettings()
 #endif
 }
 
-std::vector<std::wstring> AntiStuck::UnavailableFeatures() const
+std::vector<std::wstring> ResyncPlugin::UnavailableFeatures() const
 {
     std::vector<std::wstring> features;
     if (!Resync::IsAvailable()) {

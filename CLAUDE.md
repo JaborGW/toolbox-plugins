@@ -23,7 +23,7 @@ tests/PatternTests.cpp offline checks of every game-function lookup
 test-data/Gw.exe       (ignored) client the pattern tests run against
 ```
 
-Plugins: AgentPopTimer, AntiStuck, DeathPenaltyTimer, DhuumCalculator, DialogsWindow, FlatBowRangeIndicator, Follow, GWSplits, LeechSignetCancel, PathingVisualizer, PitsSoulsWindow, ProjectileIndicator, RawDialogs, ShadowstepPredictor, SkinChanger, Slowload, SpeedrunScriptingTools (SST), TargetEverything. The README has a one-line description of each.
+Plugins: AgentPopTimer, DeathPenaltyTimer, DhuumCalculator, DialogsWindow, FlatBowRangeIndicator, Follow, GWSplits, LeechSignetCancel, PathingVisualizer, PitsSoulsWindow, ProjectileIndicator, RawDialogs, Resync, ShadowstepPredictor, SkinChanger, Slowload, SpeedrunScriptingTools (SST), TargetEverything. The README has a one-line description of each.
 
 ## Relationship to GWToolbox++
 
@@ -140,7 +140,7 @@ Some features call or hook game functions GWCA doesn't expose. They are found by
 - **Choose anchors so they survive game updates:** wildcard relative call/jump targets, displacements and immediates that are addresses; avoid the first 5 bytes of a function (other tools' hooks overwrite them); keep ≥ 12 fixed bytes; check uniqueness across all available client versions.
 - **GWCA's scanner reads the file image of the module, not live memory**, so other tools' hooks don't break anchor matches. Only the walk-back and opcode reads see live (possibly hooked) bytes.
 - Every lookup returns 0 on failure. Callers must handle that and report through `UnavailableFeatures()`. Never dereference an unverified result.
-- **Call a looked-up game function only through its one wrapper marked `GWCA_GAME_THREAD`** (`DirectDialog::SendNow`, RawDialogs' `SendNow`, `SendPing`, `SendSideWalk`, ShadowstepPredictor's `CanPathTo`, AntiStuck's `Resync::Update`). A function pointer can't carry the marker, so a direct call through it isn't checked. Functions that move themselves onto the game thread (`DirectDialog::Send`, `CtoS::Send`) call the wrapper after `IsInGameThread()` plus `AssertOnGameThread()`, or from a `GWCA_SAFE_POINT` lambda.
+- **Call a looked-up game function only through its one wrapper marked `GWCA_GAME_THREAD`** (`DirectDialog::SendNow`, RawDialogs' `SendNow`, `SendPing`, `SendSideWalk`, ShadowstepPredictor's `CanPathTo`, Resync's `Resync::Update`). A function pointer can't carry the marker, so a direct call through it isn't checked. Functions that move themselves onto the game thread (`DirectDialog::Send`, `CtoS::Send`) call the wrapper after `IsInGameThread()` plus `AssertOnGameThread()`, or from a `GWCA_SAFE_POINT` lambda.
 - Raw struct offsets GWCA doesn't map (e.g. PathingVisualizer reads `AgentMovement + 34 floats`) can't be verified offline. Keep them as named constants with a one-line why.
 
 ### Pattern tests

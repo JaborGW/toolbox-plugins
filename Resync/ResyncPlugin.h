@@ -5,12 +5,12 @@
 
 #include <IconsFontAwesome5.h>
 
-class AntiStuck : public SpeedrunPlugin<ToolboxPlugin> {
+class ResyncPlugin : public SpeedrunPlugin<ToolboxPlugin> {
 public:
-    AntiStuck() = default;
-    ~AntiStuck() override = default;
+    ResyncPlugin() = default;
+    ~ResyncPlugin() override = default;
 
-    const char* Name() const override { return "Anti-Stuck"; }
+    const char* Name() const override { return "Resync"; }
     const char* Icon() const override { return ICON_FA_UNLINK; }
     bool HasSettings() const override { return true; }
     bool* GetVisiblePtr() override;
@@ -27,7 +27,6 @@ public:
 protected:
     const char* Version() const override { return "1.0.0"; }
     bool HasEmptySettings() const override;
-    const wchar_t* CommandAlias() const override { return L"antistuck"; }
     void DrawPluginSettings() override;
     std::vector<std::wstring> UnavailableFeatures() const override;
 };

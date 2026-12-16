@@ -9,7 +9,6 @@ Plugins for Guild Wars speedrunning, built for [GWToolbox++](https://github.com/
 | SpeedrunScriptingTools | Scripts made of triggers, conditions and actions (hotkeys, movement, casting, dialogs, pings, ...). |
 | GWSplits | Split timer for runs, with splits completed automatically by script conditions. |
 | AgentPopTimer | Timer for the minipet/GitB repop cooldown. |
-| Anti-Stuck | Shows where the server has your character when your screen disagrees ("stucks"), and `/resync` (optionally automatic) moves you there. See [AntiStuck/README.md](AntiStuck/README.md). |
 | DeathPenaltyTimer | Time since your last resurrection. |
 | DhuumCalculator | Dhuum fight: damage and rest rates, finish times, and when to switch ghosts to Ghostly Fury. |
 | DialogsWindow | Fork of the old GWToolbox window. Sends dialogs by button, from favorites or by ID. |
@@ -20,6 +19,7 @@ Plugins for Guild Wars speedrunning, built for [GWToolbox++](https://github.com/
 | PitsSouls | Status of the souls in the Pits. |
 | ProjectileIndicator | Marks projectiles of chosen skills while they are in flight. |
 | RawDialog | `/rawdialog <id>` sends a dialog directly; `/openchest` opens a chest. |
+| Resync | Shows where the server has your character when your screen disagrees ("stucks"), and `/resync` (optionally automatic) moves you there. See [Resync/README.md](Resync/README.md). |
 | Shadowstep Predictor | Predicts where Death's Charge and Shadow of Haste will take you. |
 | SkinChanger | Changes item skins and transforms minipets, client-side only. |
 | Slowload | Holds you in the loading screen until you press the hotkey again. |
