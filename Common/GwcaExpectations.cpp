@@ -36,5 +36,6 @@ namespace {
     static_assert(std::to_underlying(Allegiance::Npc_Minipet) == 6);
 
     static_assert(GW::Packet::StoC::GenericValueID::skill_activated == 60);
+    static_assert(GW::Packet::StoC::GenericValueID::knocked_down == 63);
     static_assert(GW::Constants::ItemID::GhostInTheBox == 6368);
 }

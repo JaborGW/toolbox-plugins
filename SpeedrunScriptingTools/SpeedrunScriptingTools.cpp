@@ -56,6 +56,7 @@ namespace {
     GW::HookEntry DisplayDialogue_Entry;
     GW::HookEntry DungeonReward_Entry;
     GW::HookEntry DoACompleteZone_Entry;
+    GW::HookEntry Knockdown_Entry;
 
     struct SkillCastParameters 
     {
@@ -105,6 +106,7 @@ namespace {
             case Trigger::InstanceLoad:
             case Trigger::HardModePing:
             case Trigger::DungeonReward:
+            case Trigger::Knockdown:
                 break;
             case Trigger::Hotkey:
                 stream << script.triggerData.hotkey.key;
@@ -198,6 +200,7 @@ namespace {
                 case Trigger::InstanceLoad:
                 case Trigger::HardModePing:
                 case Trigger::DungeonReward:
+                case Trigger::Knockdown:
                     break;
                 case Trigger::Hotkey:
                     stream >> result.triggerData.hotkey.key;
@@ -347,6 +350,9 @@ namespace {
                     break;
                 case Trigger::DisplayDialog:
                     result += "On display dialog \"" + script.triggerData.message + "\"";
+                    break;
+                case Trigger::Knockdown:
+                    result += "On knockdown";
                     break;
                 default:
                     result += "Unknown trigger";
@@ -1098,6 +1104,12 @@ void SpeedrunScriptingTools::Initialize(ImGuiContext* ctx, ImGuiAllocFns fns, HM
         const auto doaZone = (DoaZone)packet->message[1];
         triggerScripts(Trigger::DoaZoneComplete, [&](const Script& s){ return s.triggerData.doaZone == doaZone; });
     });
+    GW::StoC::RegisterPacketCallback<GW::Packet::StoC::GenericFloat>(&Knockdown_Entry, [this](GW::HookStatus* status, const GW::Packet::StoC::GenericFloat* packet)
+    {
+        if (status->blocked || packet->type != GW::Packet::StoC::GenericValueID::knocked_down) return;
+        const auto playerId = GW::Agents::GetControlledCharacterId();
+        if (playerId && packet->agent_id == playerId) triggerScripts(Trigger::Knockdown);
+    }, 0x8000);
 
     InstanceInfo::getInstance().initialize();
     QuestInfo::getInstance().initialize();
@@ -1136,6 +1148,7 @@ void SpeedrunScriptingTools::SignalTerminate()
     GW::StoC::RemovePostCallback<GW::Packet::StoC::DisplayDialogue>(&DisplayDialogue_Entry);
     GW::StoC::RemovePostCallback<GW::Packet::StoC::DungeonReward>(&DungeonReward_Entry);
     GW::StoC::RemovePostCallback<GW::Packet::StoC::DoACompleteZone>(&DoACompleteZone_Entry);
+    GW::StoC::RemoveCallback<GW::Packet::StoC::GenericFloat>(&Knockdown_Entry);
     GW::UI::RemoveUIMessageCallback(&Interrupt_Entry, GW::UI::UIMessage::kAgentSkillInterrupted);
     GW::UI::RemoveUIMessageCallback(&FinishSkillCast_Entry, SkillCooldownStart);
     GW::UI::RemoveUIMessageCallback(&BeginSkillCast_Entry, GW::UI::UIMessage::kAgentSkillStartedCast);
