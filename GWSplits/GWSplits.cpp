@@ -1099,9 +1099,9 @@ void GWSplits::SignalTerminate()
 
     GW::StoC::RemoveCallbacks(&InstanceLoadStart_Entry);
     GW::StoC::RemoveCallbacks(&InstanceTimer_Entry);
-    GW::StoC::RemovePostCallback<GW::Packet::StoC::DisplayDialogue>(&DisplayDialogue_Entry);
-    GW::StoC::RemovePostCallback<GW::Packet::StoC::DungeonReward>(&DungeonReward_Entry);
-    GW::StoC::RemovePostCallback<GW::Packet::StoC::DoACompleteZone>(&DoACompleteZone_Entry);
+    GW::StoC::RemoveCallback<GW::Packet::StoC::DisplayDialogue>(&DisplayDialogue_Entry);
+    GW::StoC::RemoveCallback<GW::Packet::StoC::DungeonReward>(&DungeonReward_Entry);
+    GW::StoC::RemoveCallback<GW::Packet::StoC::DoACompleteZone>(&DoACompleteZone_Entry);
     GW::Chat::DeleteCommand(&ChatCmd_HookEntry, L"resetrun");
 
     InstanceInfo::getInstance().terminate();

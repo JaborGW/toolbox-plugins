@@ -1143,11 +1143,11 @@ void SpeedrunScriptingTools::SignalTerminate()
     InstanceInfo::getInstance().terminate();
     QuestInfo::getInstance().terminate();
 
-    GW::StoC::RemovePostCallback<GW::Packet::StoC::InstanceLoadFile>(&InstanceLoadFile_Entry);
-    GW::StoC::RemovePostCallback<GW::Packet::StoC::MessageCore>(&CoreMessage_Entry);
-    GW::StoC::RemovePostCallback<GW::Packet::StoC::DisplayDialogue>(&DisplayDialogue_Entry);
-    GW::StoC::RemovePostCallback<GW::Packet::StoC::DungeonReward>(&DungeonReward_Entry);
-    GW::StoC::RemovePostCallback<GW::Packet::StoC::DoACompleteZone>(&DoACompleteZone_Entry);
+    GW::StoC::RemoveCallback<GW::Packet::StoC::InstanceLoadFile>(&InstanceLoadFile_Entry);
+    GW::StoC::RemoveCallback<GW::Packet::StoC::MessageCore>(&CoreMessage_Entry);
+    GW::StoC::RemoveCallback<GW::Packet::StoC::DisplayDialogue>(&DisplayDialogue_Entry);
+    GW::StoC::RemoveCallback<GW::Packet::StoC::DungeonReward>(&DungeonReward_Entry);
+    GW::StoC::RemoveCallback<GW::Packet::StoC::DoACompleteZone>(&DoACompleteZone_Entry);
     GW::StoC::RemoveCallback<GW::Packet::StoC::GenericFloat>(&Knockdown_Entry);
     GW::UI::RemoveUIMessageCallback(&Interrupt_Entry, GW::UI::UIMessage::kAgentSkillInterrupted);
     GW::UI::RemoveUIMessageCallback(&FinishSkillCast_Entry, SkillCooldownStart);
