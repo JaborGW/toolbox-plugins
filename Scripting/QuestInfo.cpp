@@ -2,6 +2,7 @@
 
 #include <Windows.h>
 
+#include <GWCA/Constants/Maps.h>
 #include <GWCA/GameEntities/Quest.h>
 
 #include <GWCA/Context/WorldContext.h>
@@ -107,6 +108,8 @@ void QuestInfo::decodeStrings()
     {
         for (const auto& quest : *questLog) 
         {
+            // The toolbox puts its own map-marker quest in the log (map_from = Count); the server doesn't know it.
+            if (quest.map_from >= GW::Constants::MapID::Count) continue;
             DecodedText::Get(quest.name);
             if (quest.objectives)
                 DecodedText::Get(quest.objectives);
