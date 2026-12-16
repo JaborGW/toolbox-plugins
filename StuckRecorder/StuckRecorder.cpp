@@ -1,5 +1,6 @@
 #include "StuckRecorder.h"
 
+#include "MovementRecord.h"
 #include "Recording.h"
 #include "ServerPosition.h"
 
@@ -10,6 +11,8 @@
 #include <WorldRenderer.h>
 
 #include <GWCA/Constants/Constants.h>
+#include <GWCA/GameEntities/Agent.h>
+#include <GWCA/Managers/AgentMgr.h>
 #include <GWCA/Managers/ChatMgr.h>
 #include <GWCA/Managers/GameThreadMgr.h>
 #include <GWCA/Managers/MapMgr.h>
@@ -21,6 +24,8 @@
 
 #include <imgui.h>
 
+#include <atomic>
+#include <cstring>
 #include <filesystem>
 #include <format>
 #include <string>
@@ -141,17 +146,52 @@ namespace {
     using ResyncAll_pt = void(__cdecl*)();
     ResyncAll_pt resync_all = nullptr;
     Hotkeys::Hotkey resync_hotkey;
+    std::atomic<int64_t> resync_requested = 0;
+    constexpr double max_resync_wait_seconds = 0.5;
+    constexpr size_t mirror_stop_time_offset = 0x48;
 
-    void Resync()
+    void RequestResync()
     {
+        resync_requested = Recording::Now();
+    }
+
+    // Gw.exe's resync restarts the player's movement only when the client clock isn't behind the server mirror's clock.
+    bool ResyncWouldStopPlayer(const uint32_t agent_id, const EngineClocks& clocks)
+    {
+        const auto mirror = MovementRecord(agent_id, mirror_stop_time_offset + sizeof(uint32_t));
+        if (!mirror) {
+            return false;
+        }
+        uint32_t stop_time;
+        std::memcpy(&stop_time, mirror + mirror_stop_time_offset, sizeof(stop_time));
+        const auto mirror_moving = stop_time && static_cast<int32_t>(stop_time - clocks.prediction) >= 0;
+        return mirror_moving && static_cast<int32_t>(clocks.prediction - clocks.server_mirror) < 0;
+    }
+
+    void ProcessResyncRequest()
+    {
+        const int64_t requested = resync_requested;
+        if (!requested) {
+            return;
+        }
+        const auto own = GW::Agents::GetControlledCharacter();
         const auto before = ServerPosition::Current();
-        if (!resync_all || !before.valid) {
+        if (!resync_all || !own || !before.valid) {
+            resync_requested = 0;
             PluginChat::Write(chat_sender, resync_all ? L"Can't resync right now." : L"The game's resync function wasn't found in this client.");
             return;
         }
+        const auto clocks = ReadEngineClocks();
+        const auto waited = Recording::SecondsSinceStart(Recording::Now()) - Recording::SecondsSinceStart(requested);
+        const auto would_stop = ResyncWouldStopPlayer(own->agent_id, clocks);
+        if (would_stop && waited < max_resync_wait_seconds) {
+            return;
+        }
+        resync_requested = 0;
         resync_all();
-        const auto index = Recording::Mark(Recording::Now(), std::format("resync, gap before {:.0f}", before.offset));
-        PluginChat::Write(chat_sender, std::format(L"Resynced, gap before was {:.0f} units{}", before.offset, index ? std::format(L" (mark {})", index) : L""));
+        const auto lead = static_cast<int32_t>(clocks.server_mirror - clocks.prediction);
+        const auto index = Recording::Mark(Recording::Now(), std::format("resync, gap before {:.0f}, waited {:.0f} ms, server clock lead {} ms{}", before.offset, waited * 1000, lead, would_stop ? ", gave up waiting" : ""));
+        PluginChat::Write(chat_sender, std::format(L"Resynced, gap before was {:.0f} units, waited {:.0f} ms{}{}", before.offset, waited * 1000, would_stop ? L" (gave up waiting, you may stop)" : L"", index ? std::format(L" (mark {})", index) : L""));
     }
 #endif
 
@@ -176,7 +216,7 @@ namespace {
         }
 #ifndef NDEBUG
         else if (action == L"sync") {
-            OnGameThread(Resync);
+            RequestResync();
         }
 #endif
         else {
@@ -230,6 +270,9 @@ void StuckRecorder::Update(float)
 {
     ServerPosition::Update();
     Recording::Update();
+#ifndef NDEBUG
+    ProcessResyncRequest();
+#endif
 }
 
 void StuckRecorder::Draw(IDirect3DDevice9* device)
@@ -243,7 +286,7 @@ void StuckRecorder::Draw(IDirect3DDevice9* device)
         ImGui::Checkbox("Show where the server has you", &show_server_position);
 #ifndef NDEBUG
         if (ImGui::Button("Resync now (debug)")) {
-            OnGameThread(Resync);
+            RequestResync();
         }
 #endif
         ImGui::Separator();
@@ -290,7 +333,7 @@ bool StuckRecorder::WndProc(const UINT message, const WPARAM wparam, const LPARA
     }
 #ifndef NDEBUG
     if (Hotkeys::IsTriggered(resync_hotkey, message, wparam, lparam)) {
-        OnGameThread(Resync);
+        RequestResync();
         return true;
     }
 #endif
