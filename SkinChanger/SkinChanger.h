@@ -60,11 +60,8 @@ public:
     void Update(float) GWCA_SAFE_POINT override;
 
 protected:
-    const char* Version() const override { return "1.3.0"; }
-    bool HasEmptySettings() const override { return item_changes.empty() && minipet_transmogs.empty(); }
+    const char* Version() const override { return "1.4.0"; }
+    bool HasEmptySettings() const override;
+    std::vector<std::wstring> UnavailableFeatures() const override;
     void DrawPluginSettings() override;
-
-private:
-    std::vector<ItemChange> item_changes;
-    std::vector<MinipetTransmog> minipet_transmogs;
 };

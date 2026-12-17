@@ -5,7 +5,7 @@ Guild Wars speedrunning plugins that GWToolbox++ loads at runtime. This file is 
 ## Ground rules
 
 - **The toolbox's `AGENTS.md` applies here too** (one level up, in the GWToolbox++ checkout). Most important: **no comments** except a genuine *why* the code can't express, at most two lines. Delete violating comments in files you touch.
-- **Never change a serialization format** (plugin settings, SST script exports, SkinChanger strings, GWSplits data). Users have years of scripts and settings. If a format change is truly needed, it goes through SST's `currentVersion` / `SerializationIncrement` and needs explicit approval and testing with real user data.
+- **Never change a serialization format** (plugin settings, SST script exports, SkinChanger settings, GWSplits data; SkinChanger stores JSON `general`/`characters` and still reads its old `itemChanges`/`minipetTransmogs` strings as a fallback). Users have years of scripts and settings. If a format change is truly needed, it goes through SST's `currentVersion` / `SerializationIncrement` and needs explicit approval and testing with real user data.
 - **Preserve old behaviour.** These plugins are in maintenance mode. A fix should not change what a plugin does unless asked. If you suspect a bug in existing behaviour, flag it instead of silently "fixing" it.
 - **Debug-only tooling goes behind `#ifndef NDEBUG`.** Release builds must contain nothing that isn't user-facing (no debug commands, no diagnostic logging, no dump writers).
 - **Plugins can't be unit tested.** The game is the test environment. Ask the user to verify in-game, and never claim a gameplay feature works because it compiles.
@@ -165,7 +165,7 @@ bin/Debug/speedrun_pattern_tests.exe <Gw.exe or folder> ...                  # m
 
 These plugins go beyond reading:
 
-- **SkinChanger** changes item skins by writing item fields (`model_file_id`, `interaction`) and transforms minipets/NPCs by **emulating StoC packets** (`NpcGeneralStats`, `NPCModelFile`, `AgentScale`, `AgentModel`, `AgentName`). Client-side only, but a wrong struct layout corrupts game state. Minipet transmogs apply on map load.
+- **SkinChanger** changes item skins by writing item fields (`model_file_id`, `interaction`) and transforms minipets/NPCs by **emulating StoC packets** (`NpcGeneralStats`, `NPCModelFile`, `AgentScale`, `AgentModel`, `AgentName`). Client-side only, but a wrong struct layout corrupts game state. Minipet transmogs apply on map load. It also rewrites the character's packed appearance in `PlayerJoinInstance` and calls the client's `SetPlayerAppearance` (`GamePatterns.h`) for live changes; armor model file ids index the client's composite table, so ids past its end are skipped (the client asserts on them).
 - **TargetEverything** hooks the game's agent-filter implementation behind GWCA's export (found via `GamePatterns::Gwca::GetAgentMatchesFlagsImplementation`, because GWCA's own target check calls the implementation directly).
 - **Slowload** holds the `InstanceLoadFile` packet (blocks it) and re-emulates it later.
 - **RawDialogs** `/openchest` and the CtoS fallback build raw CtoS packets via the game's SendPacket. Opt-in only; sending packets the client wouldn't send **can flag the account**. Keep such features off by default with a warning.

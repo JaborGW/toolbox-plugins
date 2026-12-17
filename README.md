@@ -21,7 +21,7 @@ Plugins for Guild Wars speedrunning, built for [GWToolbox++](https://github.com/
 | RawDialog | `/rawdialog <id>` sends a dialog directly; `/openchest` opens a chest. |
 | Resync | Shows where the server has your character when your screen disagrees ("stucks"), and `/resync` (optionally automatic) moves you there. See [Resync/README.md](Resync/README.md). |
 | Shadowstep Predictor | Predicts where Death's Charge and Shadow of Haste will take you. |
-| SkinChanger | Changes item skins and transforms minipets, client-side only. |
+| SkinChanger | Changes item skins, transforms minipets and changes your character's appearance (hairstyle, face, colors, height, sex, profession), for all characters or per character, client-side only. |
 | Slowload | Holds you in the loading screen until you press the hotkey again. |
 | Target Everything | Lets you target agents the game normally treats as untargetable. |
 | UseSkill | `/useskill 123` (or `/useskill 1 2 3`) uses several skills on recharge, in the order given; takes over GWToolbox's single-skill `/useskill` while loaded. |

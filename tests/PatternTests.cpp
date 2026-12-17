@@ -178,6 +178,7 @@ namespace {
          }},
         {"SideWalk", [] { return CheckFunctionPattern(GamePatterns::SideWalk); }},
         {"FindPath", CheckFindPath},
+        {"SetPlayerAppearance (SkinChanger)", [] { return CheckFunctionPattern(GamePatterns::SetPlayerAppearance); }},
     };
 
     bool Report(const char* name, const Result& result)

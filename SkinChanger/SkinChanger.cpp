@@ -1,12 +1,15 @@
 #include "SkinChanger.h"
+#include "CharacterAppearance.h"
 
 #include <GameIdInput.h>
 
 #include <DecodedText.h>
+#include <PluginChat.h>
 #include <PluginUtils.h>
 
 #include <GWCA/Constants/Constants.h>
 #include <GWCA/Constants/ItemIDs.h>
+#include <GWCA/Context/CharContext.h>
 #include <GWCA/Context/GameContext.h>
 #include <GWCA/Context/WorldContext.h>
 #include <GWCA/GameContainers/Array.h>
@@ -28,11 +31,16 @@
 #include <misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <chrono>
+#include <cwchar>
 #include <cwctype>
+#include <format>
 #include <functional>
+#include <iterator>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <sstream>
 #include <unordered_map>
@@ -44,7 +52,45 @@ DLLAPI ToolboxPlugin* ToolboxPluginInstance()
     return &instance;
 }
 
+namespace SkinChangerSettings {
+    struct StoredItemChange {
+        uint32_t model_id = 0;
+        std::vector<uint32_t> modifiers;
+        std::string model_file_id;
+        bool enable_dyes = false;
+        std::array<int, 4> dyes{};
+        int tint = 255;
+    };
+
+    struct StoredMinipetTransmog {
+        int agent_model_id = 0;
+        int item_model_id = 0;
+        std::string item_model_file_id;
+        std::string name;
+        int npc_id = 0;
+        std::string npc_model_file_id;
+        std::string npc_model_file_data;
+        std::string npc_flags;
+        int scale = 0;
+    };
+
+    struct StoredChanges {
+        std::vector<StoredItemChange> item_changes;
+        std::vector<StoredMinipetTransmog> minipet_transmogs;
+    };
+
+    struct StoredCharacter {
+        std::string id;
+        std::string name;
+        std::vector<StoredItemChange> item_changes;
+        std::vector<StoredMinipetTransmog> minipet_transmogs;
+        std::map<std::string, uint32_t> appearance;
+    };
+}
+
 namespace {
+    using namespace SkinChangerSettings;
+
     GW::HookEntry use_item_entry;
     GW::HookEntry agent_add_entry;
     bool has_agent_add_hook = false;
@@ -59,6 +105,7 @@ namespace {
     constexpr char end_of_string_identifier = '~';
     constexpr uint32_t default_agent_scale = 0x23000000;
     constexpr uint32_t scale_shift = 24;
+    constexpr uint32_t composite_item_flag = 0x4;
 
     std::string RemoveTextInBrackets(std::string text)
     {
@@ -260,7 +307,7 @@ namespace {
         auto changed = false;
         for (size_t i = 0; i < std::size(palette); i++) {
             ImGui::PushID(static_cast<int>(i));
-            if (ImGui::ColorButton("", palette[i], ImGuiColorEditFlags_AlphaOpaque)) {
+            if (ImGui::ColorButton("##dye", palette[i], ImGuiColorEditFlags_AlphaOpaque | ImGuiColorEditFlags_NoDragDrop)) {
                 *palette_index = i;
                 changed = true;
             }
@@ -270,7 +317,7 @@ namespace {
             }
         }
         ImGui::PushID(static_cast<int>(std::size(palette)));
-        if (ImGui::ColorButton("", ImVec4{})) {
+        if (ImGui::ColorButton("##no_dye", ImVec4{}, ImGuiColorEditFlags_NoDragDrop)) {
             *palette_index = std::size(palette);
             changed = true;
         }
@@ -285,7 +332,7 @@ namespace {
         ImGui::PushID(label);
         const auto index = PaletteIndex(*color);
         auto changed = false;
-        if (ImGui::ColorButton("##ColorButton", index ? palette[*index] : ImVec4{}, index ? ImGuiColorEditFlags_AlphaOpaque : 0)) {
+        if (ImGui::ColorButton("##ColorButton", index ? palette[*index] : ImVec4{}, (index ? ImGuiColorEditFlags_AlphaOpaque : 0) | ImGuiColorEditFlags_NoDragDrop)) {
             ImGui::OpenPopup("picker");
         }
         if (ImGui::BeginPopup("picker")) {
@@ -517,23 +564,6 @@ namespace {
         }
     }
 
-    std::string FormatItemChanges(const std::vector<ItemChange>& changes)
-    {
-        std::string text;
-        for (const auto& change : changes) {
-            text += std::to_string(change.item.model_id) + " ";
-            for (const auto& mod : change.item.modifiers) {
-                text += std::to_string(mod.mod) + " ";
-            }
-            text += "S " + change.model_file_id + " ";
-            for (const auto dye : change.dyes) {
-                text += std::to_string(static_cast<int>(dye)) + " ";
-            }
-            text += std::to_string(change.tint) + " " + std::to_string(static_cast<int>(change.enable_dyes)) + " END ";
-        }
-        return text;
-    }
-
     std::vector<ItemChange> ParseItemChanges(const std::string& text)
     {
         std::vector<ItemChange> changes;
@@ -565,23 +595,6 @@ namespace {
             changes.push_back(change);
         }
         return changes;
-    }
-
-    std::string FormatMinipetTransmogs(const std::vector<MinipetTransmog>& transmogs)
-    {
-        std::string text;
-        for (const auto& transmog : transmogs) {
-            text += std::to_string(transmog.agent_to_replace_model_id) + " ";
-            text += std::to_string(transmog.item_to_replace_model_id) + " ";
-            text += transmog.replacement_item_model_file_id + " ";
-            text += transmog.npc_transmog.flags + " ";
-            text += transmog.npc_transmog.name_to_apply + " " + end_of_string_identifier + " ";
-            text += std::to_string(transmog.npc_transmog.npc_id) + " ";
-            text += transmog.npc_transmog.npc_model_file_data + " ";
-            text += transmog.npc_transmog.npc_model_file_id + " ";
-            text += std::to_string(transmog.npc_transmog.scale) + " END ";
-        }
-        return text;
     }
 
     std::vector<MinipetTransmog> ParseMinipetTransmogs(const std::string& text)
@@ -617,19 +630,114 @@ namespace {
         return transmogs;
     }
 
-    void ApplyItemChanges(const std::vector<ItemChange>& item_changes, const std::vector<MinipetTransmog>& minipet_transmogs)
+    struct Changes {
+        std::vector<ItemChange> item_changes;
+        std::vector<MinipetTransmog> minipet_transmogs;
+
+        [[nodiscard]] bool Empty() const { return item_changes.empty() && minipet_transmogs.empty(); }
+    };
+
+    struct CharacterChanges {
+        std::string name;
+        Changes changes;
+    };
+
+    std::mutex settings_mutex;
+    Changes general;
+    std::map<std::string, CharacterChanges> characters;
+
+    StoredItemChange StoreItemChange(const ItemChange& change)
     {
+        StoredItemChange stored{change.item.model_id, {}, change.model_file_id, change.enable_dyes, {}, change.tint};
+        for (const auto& mod : change.item.modifiers) {
+            stored.modifiers.push_back(mod.mod);
+        }
+        std::ranges::transform(change.dyes, stored.dyes.begin(), [](const GW::DyeColor dye) { return static_cast<int>(dye); });
+        return stored;
+    }
+
+    ItemChange RestoreItemChange(const StoredItemChange& stored)
+    {
+        ItemChange change;
+        change.item.model_id = stored.model_id;
+        for (const auto mod : stored.modifiers) {
+            change.item.modifiers.push_back({mod});
+        }
+        change.model_file_id = stored.model_file_id;
+        change.enable_dyes = stored.enable_dyes;
+        std::ranges::transform(stored.dyes, change.dyes.begin(), [](const int dye) { return static_cast<GW::DyeColor>(dye); });
+        change.tint = static_cast<uint8_t>(std::clamp(stored.tint, 0, 255));
+        return change;
+    }
+
+    StoredMinipetTransmog StoreMinipetTransmog(const MinipetTransmog& transmog)
+    {
+        const auto& npc = transmog.npc_transmog;
+        return {transmog.agent_to_replace_model_id, transmog.item_to_replace_model_id, transmog.replacement_item_model_file_id, npc.name_to_apply,
+                npc.npc_id, npc.npc_model_file_id, npc.npc_model_file_data, npc.flags, npc.scale};
+    }
+
+    MinipetTransmog RestoreMinipetTransmog(const StoredMinipetTransmog& stored)
+    {
+        MinipetTransmog transmog;
+        transmog.agent_to_replace_model_id = stored.agent_model_id;
+        transmog.item_to_replace_model_id = stored.item_model_id;
+        transmog.replacement_item_model_file_id = stored.item_model_file_id;
+        transmog.npc_transmog = {stored.name, stored.npc_id, stored.scale, stored.npc_model_file_id, stored.npc_model_file_data, stored.npc_flags};
+        return transmog;
+    }
+
+    template <typename Out, typename In>
+    std::vector<Out> Convert(const std::vector<In>& in, Out (*convert)(const In&))
+    {
+        std::vector<Out> out;
+        std::ranges::transform(in, std::back_inserter(out), convert);
+        return out;
+    }
+
+    const Changes* CurrentCharacterChanges()
+    {
+        const auto found = characters.find(CharacterAppearance::CurrentCharacterId());
+        return found == characters.end() ? nullptr : &found->second.changes;
+    }
+
+    template <typename T, typename Matches>
+    const T* FirstMatch(const std::vector<T> Changes::* list, const Changes* character, const Matches& matches)
+    {
+        for (const auto changes : {character, static_cast<const Changes*>(&general)}) {
+            if (!changes) {
+                continue;
+            }
+            const auto& entries = changes->*list;
+            if (const auto found = std::ranges::find_if(entries, matches); found != entries.end()) {
+                return &*found;
+            }
+        }
+        return nullptr;
+    }
+
+    void ApplyItemChanges()
+    {
+        std::lock_guard lock{settings_mutex};
+        const auto character = CurrentCharacterChanges();
         ForEachItem([&](GW::Item* item) {
-            const auto change = std::ranges::find_if(item_changes, [item](const ItemChange& candidate) {
+            const auto change = FirstMatch(&Changes::item_changes, character, [item](const ItemChange& candidate) {
                 return candidate.item.model_id && candidate.item.model_id == item->model_id && SameMods(candidate.item.modifiers, item->mod_struct, item->mod_struct_size);
             });
-            if (change == item_changes.end()) {
+            if (!change) {
                 return false;
             }
             if (const auto model_file_id = ToInt(change->model_file_id); model_file_id && *model_file_id) {
-                item->model_file_id = static_cast<uint32_t>(*model_file_id);
-                if (const auto interaction = InteractionOverwrite(item->model_file_id)) {
-                    item->interaction = *interaction;
+                const auto new_model_file_id = static_cast<uint32_t>(*model_file_id);
+                const auto interaction = InteractionOverwrite(new_model_file_id).value_or(item->interaction);
+                // Armor takes its model file id as an index into the client's composite table, which asserts on anything past its end.
+                const auto composite_count = GW::Items::GetCompositeModelInfoArray().size();
+                if ((interaction & composite_item_flag) && new_model_file_id >= composite_count) {
+                    PluginChat::Write(L"SkinChanger", std::format(L"Skipped model file ID 0x{:X} for an armor piece: armor needs an ID below 0x{:X}.", new_model_file_id, composite_count));
+                }
+                else {
+                    item->model_file_id = new_model_file_id;
+                    item->interaction = interaction;
                 }
             }
             if (change->enable_dyes) {
@@ -643,10 +751,10 @@ namespace {
         }, Behaviour::EquippableOnly);
 
         ForEachItem([&](GW::Item* item) {
-            const auto transmog = std::ranges::find_if(minipet_transmogs, [item](const MinipetTransmog& candidate) {
+            const auto transmog = FirstMatch(&Changes::minipet_transmogs, character, [item](const MinipetTransmog& candidate) {
                 return candidate.item_to_replace_model_id && static_cast<int>(item->model_id) == candidate.item_to_replace_model_id;
             });
-            if (transmog != minipet_transmogs.end()) {
+            if (transmog) {
                 if (const auto model_file_id = ToInt(transmog->replacement_item_model_file_id); model_file_id && *model_file_id) {
                     item->model_file_id = static_cast<uint32_t>(*model_file_id);
                 }
@@ -654,40 +762,41 @@ namespace {
             return false;
         }, Behaviour::AllItems);
     }
-}
 
-void SkinChanger::LoadSettings(const wchar_t* folder)
-{
-    SpeedrunPlugin::LoadSettings(folder);
-    std::string items;
-    std::string transmogs;
-    LoadSetting("itemChanges", items);
-    LoadSetting("minipetTransmogs", transmogs);
-    item_changes = ParseItemChanges(items);
-    minipet_transmogs = ParseMinipetTransmogs(transmogs);
-}
-
-void SkinChanger::SaveSettings(const wchar_t* folder)
-{
-    SaveSetting("itemChanges", FormatItemChanges(item_changes));
-    SaveSetting("minipetTransmogs", FormatMinipetTransmogs(minipet_transmogs));
-    SpeedrunPlugin::SaveSettings(folder);
-}
-
-void SkinChanger::DrawPluginSettings()
-{
-    if (GW::Map::GetInstanceType() == GW::Constants::InstanceType::Loading || !GW::Agents::GetControlledCharacter()) {
-        return;
+    template <typename T, typename DrawEntry>
+    void DrawList(std::vector<T>& entries, std::vector<T>* move_target, const char* move_label, const DrawEntry& draw_entry)
+    {
+        std::optional<size_t> to_delete;
+        std::optional<size_t> to_move;
+        for (size_t i = 0; i < entries.size(); i++) {
+            ImGui::PushID(static_cast<int>(i));
+            if (ImGui::Button("X")) {
+                to_delete = i;
+            }
+            if (move_target) {
+                ImGui::SameLine();
+                if (ImGui::Button(move_label)) {
+                    to_move = i;
+                }
+            }
+            ImGui::SameLine();
+            draw_entry(entries[i]);
+            ImGui::PopID();
+        }
+        if (ImGui::Button("+")) {
+            entries.push_back({});
+        }
+        if (to_move) {
+            move_target->push_back(std::move(entries[*to_move]));
+            to_delete = to_move;
+        }
+        if (to_delete) {
+            entries.erase(entries.begin() + static_cast<std::ptrdiff_t>(*to_delete));
+        }
     }
 
-    std::optional<size_t> item_to_delete;
-    for (size_t i = 0; i < item_changes.size(); i++) {
-        auto& change = item_changes[i];
-        ImGui::PushID(static_cast<int>(i));
-        if (ImGui::Button("X")) {
-            item_to_delete = i;
-        }
-        ImGui::SameLine();
+    void DrawItemChange(ItemChange& change)
+    {
         DrawItemSelector(change.item);
         ImGui::SameLine();
         ImGui::PushItemWidth(80.f);
@@ -715,34 +824,118 @@ void SkinChanger::DrawPluginSettings()
             ImGui::PopItemWidth();
             change.tint = static_cast<uint8_t>(std::clamp(tint, 0, 255));
         }
-        ImGui::PopID();
     }
-    if (ImGui::Button("+")) {
-        item_changes.push_back({});
-    }
-    if (item_to_delete) {
-        item_changes.erase(item_changes.begin() + static_cast<std::ptrdiff_t>(*item_to_delete));
-    }
-    ImGui::Text("Item changes are applied on instance load.");
 
-    ImGui::Text("Minipet transmogs:");
-    std::optional<size_t> transmog_to_delete;
-    for (size_t i = 0; i < minipet_transmogs.size(); i++) {
-        ImGui::PushID(static_cast<int>(i + item_changes.size()));
-        if (ImGui::Button("X")) {
-            transmog_to_delete = i;
-        }
-        ImGui::SameLine();
-        DrawMinipetSelector(minipet_transmogs[i]);
+    void DrawChanges(Changes& changes, Changes* move_target, const char* move_label)
+    {
+        ImGui::PushID(&changes);
+        ImGui::TextUnformatted("Item changes (applied on map load):");
+        ImGui::PushID("items");
+        DrawList(changes.item_changes, move_target ? &move_target->item_changes : nullptr, move_label, DrawItemChange);
+        ImGui::PopID();
+        ImGui::TextUnformatted("Minipet transmogs:");
+        ImGui::PushID("minipets");
+        DrawList(changes.minipet_transmogs, move_target ? &move_target->minipet_transmogs : nullptr, move_label, DrawMinipetSelector);
+        ImGui::PopID();
         ImGui::PopID();
     }
-    ImGui::PushID(&minipet_transmogs);
-    if (ImGui::Button("+")) {
-        minipet_transmogs.push_back({});
+}
+
+void SkinChanger::LoadSettings(const wchar_t* folder)
+{
+    SpeedrunPlugin::LoadSettings(folder);
+    StoredChanges stored_general;
+    std::vector<StoredCharacter> stored_characters;
+    std::string legacy_items;
+    std::string legacy_transmogs;
+    const auto has_general = settings.Get(Name(), "general", stored_general);
+    if (!has_general) {
+        LoadSetting("itemChanges", legacy_items);
+        LoadSetting("minipetTransmogs", legacy_transmogs);
     }
-    ImGui::PopID();
-    if (transmog_to_delete) {
-        minipet_transmogs.erase(minipet_transmogs.begin() + static_cast<std::ptrdiff_t>(*transmog_to_delete));
+    LoadSetting("characters", stored_characters);
+
+    std::map<std::string, CharacterAppearance::Overrides> appearance;
+    std::lock_guard lock{settings_mutex};
+    general = has_general ? Changes{Convert(stored_general.item_changes, RestoreItemChange), Convert(stored_general.minipet_transmogs, RestoreMinipetTransmog)}
+                          : Changes{ParseItemChanges(legacy_items), ParseMinipetTransmogs(legacy_transmogs)};
+    characters.clear();
+    for (const auto& stored : stored_characters) {
+        characters[stored.id] = {stored.name, {Convert(stored.item_changes, RestoreItemChange), Convert(stored.minipet_transmogs, RestoreMinipetTransmog)}};
+        appearance[stored.id] = stored.appearance;
+    }
+    CharacterAppearance::SetAll(std::move(appearance));
+}
+
+void SkinChanger::SaveSettings(const wchar_t* folder)
+{
+    {
+        std::lock_guard lock{settings_mutex};
+        SaveSetting("general", StoredChanges{Convert(general.item_changes, StoreItemChange), Convert(general.minipet_transmogs, StoreMinipetTransmog)});
+        auto appearance = CharacterAppearance::GetAll();
+        std::vector<StoredCharacter> stored_characters;
+        for (const auto& [id, character] : characters) {
+            const auto found = appearance.find(id);
+            if (character.changes.Empty() && found == appearance.end()) {
+                continue;
+            }
+            stored_characters.push_back({id, character.name, Convert(character.changes.item_changes, StoreItemChange), Convert(character.changes.minipet_transmogs, StoreMinipetTransmog),
+                                         found == appearance.end() ? CharacterAppearance::Overrides{} : found->second});
+            if (found != appearance.end()) {
+                appearance.erase(found);
+            }
+        }
+        for (auto& [id, overrides] : appearance) {
+            stored_characters.push_back({id, {}, {}, {}, std::move(overrides)});
+        }
+        SaveSetting("characters", stored_characters);
+    }
+    SpeedrunPlugin::SaveSettings(folder);
+}
+
+bool SkinChanger::HasEmptySettings() const
+{
+    std::lock_guard lock{settings_mutex};
+    return general.Empty() && std::ranges::all_of(characters, [](const auto& entry) { return entry.second.changes.Empty(); }) && CharacterAppearance::GetAll().empty();
+}
+
+std::vector<std::wstring> SkinChanger::UnavailableFeatures() const
+{
+    if (CharacterAppearance::CanApplyImmediately()) {
+        return {};
+    }
+    return {L"changing the appearance without a map load"};
+}
+
+void SkinChanger::DrawPluginSettings()
+{
+    if (GW::Map::GetInstanceType() == GW::Constants::InstanceType::Loading || !GW::Agents::GetControlledCharacter()) {
+        return;
+    }
+    std::lock_guard lock{settings_mutex};
+    const auto id = CharacterAppearance::CurrentCharacterId();
+    const auto char_context = GW::GetCharContext();
+    CharacterChanges* character = nullptr;
+    if (!id.empty() && char_context) {
+        character = &characters[id];
+        character->name = PluginUtils::WStringToString(std::wstring(char_context->player_name, wcsnlen(char_context->player_name, std::size(char_context->player_name))));
+    }
+
+    if (ImGui::CollapsingHeader("All characters", ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::Indent();
+        DrawChanges(general, character ? &character->changes : nullptr, "To character");
+        ImGui::Unindent();
+    }
+    if (!character) {
+        return;
+    }
+    const auto header = character->name + " only###character";
+    if (ImGui::CollapsingHeader(header.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::Indent();
+        DrawChanges(character->changes, &general, "To all");
+        ImGui::Separator();
+        CharacterAppearance::Draw();
+        ImGui::Unindent();
     }
 }
 
@@ -750,14 +943,14 @@ void SkinChanger::Initialize(ImGuiContext* ctx, const ImGuiAllocFns allocator_fn
 {
     SpeedrunPlugin::Initialize(ctx, allocator_fns, toolbox_dll);
 
-    GW::StoC::RegisterPostPacketCallback<GW::Packet::StoC::InstanceLoadFile>(&instance_load_entry, [this](GW::HookStatus*, const GW::Packet::StoC::InstanceLoadFile*) {
-        ApplyItemChanges(item_changes, minipet_transmogs);
+    GW::StoC::RegisterPostPacketCallback<GW::Packet::StoC::InstanceLoadFile>(&instance_load_entry, [](GW::HookStatus*, const GW::Packet::StoC::InstanceLoadFile*) {
+        ApplyItemChanges();
         using namespace std::chrono_literals;
         popped_minipet_id = std::nullopt;
         last_pop = std::chrono::steady_clock::now() - 1h;
     });
 
-    GW::UI::RegisterUIMessageCallback(&use_item_entry, GW::UI::UIMessage::kSendUseItem, [this](GW::HookStatus*, GW::UI::UIMessage, void* wparam, void*) {
+    GW::UI::RegisterUIMessageCallback(&use_item_entry, GW::UI::UIMessage::kSendUseItem, [](GW::HookStatus*, GW::UI::UIMessage, void* wparam, void*) {
         if (!wparam) {
             return;
         }
@@ -765,9 +958,12 @@ void SkinChanger::Initialize(ImGuiContext* ctx, const ImGuiAllocFns allocator_fn
         if (!item) {
             return;
         }
-        const auto transmog = std::ranges::find_if(minipet_transmogs, [id = static_cast<int>(item->model_id)](const MinipetTransmog& candidate) { return candidate.item_to_replace_model_id == id; });
+        std::lock_guard lock{settings_mutex};
+        const auto transmog = FirstMatch(&Changes::minipet_transmogs, CurrentCharacterChanges(), [id = static_cast<int>(item->model_id)](const MinipetTransmog& candidate) {
+            return candidate.item_to_replace_model_id == id;
+        });
         const auto is_ghost_in_the_box = item->model_id == GW::Constants::ItemID::GhostInTheBox;
-        if (!is_ghost_in_the_box && transmog == minipet_transmogs.end()) {
+        if (!is_ghost_in_the_box && !transmog) {
             return;
         }
         if (popped_minipet_id == item->model_id) {
@@ -784,6 +980,7 @@ void SkinChanger::Initialize(ImGuiContext* ctx, const ImGuiAllocFns allocator_fn
             pending_minipet_transmog = *transmog;
         }
     });
+    CharacterAppearance::Initialize();
 }
 
 void SkinChanger::Update(float)
@@ -819,5 +1016,6 @@ void SkinChanger::SignalTerminate()
     GW::StoC::RemoveCallback<GW::Packet::StoC::InstanceLoadFile>(&instance_load_entry);
     GW::UI::RemoveUIMessageCallback(&use_item_entry, GW::UI::UIMessage::kSendUseItem);
     GW::StoC::RemoveCallbacks(&agent_add_entry);
+    CharacterAppearance::Terminate();
     SpeedrunPlugin::SignalTerminate();
 }
