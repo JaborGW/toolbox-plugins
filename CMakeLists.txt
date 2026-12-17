@@ -139,6 +139,7 @@ add_speedrun_plugin(Slowload)
 add_speedrun_plugin(Resync)
 add_speedrun_world_renderer(Resync)
 add_speedrun_plugin(TargetEverything)
+add_speedrun_plugin(UseSkill)
 
 add_executable(speedrun_pattern_tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/PatternTests.cpp")
 target_link_libraries(speedrun_pattern_tests PRIVATE gwca speedrun_plugin_common)

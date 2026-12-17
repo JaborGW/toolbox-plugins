@@ -24,6 +24,7 @@ Plugins for Guild Wars speedrunning, built for [GWToolbox++](https://github.com/
 | SkinChanger | Changes item skins and transforms minipets, client-side only. |
 | Slowload | Holds you in the loading screen until you press the hotkey again. |
 | Target Everything | Lets you target agents the game normally treats as untargetable. |
+| UseSkill | `/useskill 123` (or `/useskill 1 2 3`) uses several skills on recharge, in the order given; takes over GWToolbox's single-skill `/useskill` while loaded. |
 
 ## Install
 
