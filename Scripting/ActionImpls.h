@@ -76,6 +76,13 @@ private:
     float forward = 1.;
     float right = 0.;
     ReferenceFrame refFrame = ReferenceFrame::Camera;
+
+    mutable float axisError = 0.f;
+    mutable int remainingSteps = 0;
+    mutable bool stepPending = false;
+    mutable GW::GamePos stepStart{};
+    mutable GW::GamePos stepTarget{};
+    mutable std::chrono::steady_clock::time_point stepSentTime{};
 };
 
 class CastAction : public Action {

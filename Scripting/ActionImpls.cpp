@@ -39,6 +39,7 @@
 #include <PluginGui.h>
 #include <span>
 #include <numbers>
+#include <optional>
 
 namespace {
     const std::string missingContentToken = "/";
@@ -389,6 +390,30 @@ void MoveToTargetPositionAction::drawSettings()
 }
 
 /// ------------- MoveInchwiseAction -------------
+namespace {
+    std::optional<GW::Vec2f> InchwiseOffset(const GW::AgentLiving& player, float forward, float right, ReferenceFrame refFrame) GWCA_GAME_THREAD
+    {
+        if (refFrame == ReferenceFrame::Player) {
+            constexpr auto pi = 3.141592741f;
+
+            const auto forwardsVec = GW::Normalize(GW::Vec2f{player.rotation_cos, player.rotation_sin});
+            const auto rightVec = GW::Vec2f{std::cos(player.rotation_angle + pi / 2), std::sin(player.rotation_angle + pi / 2)};
+
+            return forward * forwardsVec + right * rightVec;
+        }
+        const auto camera = GW::CameraMgr::GetCamera();
+        if (!camera) return std::nullopt;
+
+        const auto view = camera->look_at_target - camera->position;
+        const auto horizontalView = GW::Vec2f{view.x, view.y};
+        if (GW::GetNorm(horizontalView) < 1e-3f) return std::nullopt;
+
+        const auto forwardsVec = GW::Normalize(horizontalView);
+        const auto rightVec = GW::Vec2f{forwardsVec.y, -forwardsVec.x};
+
+        return forward * forwardsVec + right * rightVec;
+    }
+}
 MoveInchwiseAction::MoveInchwiseAction(InputStream& stream)
 {
     stream >> forward >> right >> refFrame;
@@ -403,38 +428,50 @@ void MoveInchwiseAction::initialAction()
 {
     Action::initialAction();
 
-     const auto removeZ = [](const GW::Vec3f& v) { return GW::Vec2f{v.x, v.y}; };
-
-    const auto position = [&]() -> GW::Vec2f {
-        const auto player = GW::Agents::GetControlledCharacter();
-        if (!player) return {};
-
-        if (refFrame == ReferenceFrame::Player) {
-            constexpr auto pi = 3.141592741f;
-
-            const auto forwardsVec = GW::Normalize(GW::Vec2f{player->rotation_cos, player->rotation_sin});
-            const auto rightVec = GW::Vec2f{std::cos(player->rotation_angle + pi / 2), std::sin(player->rotation_angle + pi / 2)};
-
-            return player->pos + forward * forwardsVec + right * rightVec;
-        }
-        else {
-            const auto camera = GW::CameraMgr::GetCamera();
-            if (!camera) return player->pos;
-
-            const auto forwardsVec = GW::Normalize(removeZ(camera->look_at_target - camera->position));
-            const auto rightVec = GW::Vec2f{forwardsVec.y, -forwardsVec.x};
-
-            return player->pos + forward * forwardsVec + right * rightVec;
-        }
-    }();
-    GW::GameThread::Enqueue([position]() GWCA_SAFE_POINT { GW::Agents::Move(position); });
+    stepPending = false;
+    stepSentTime = {};
+    axisError = 0.f;
+    remainingSteps = static_cast<int>(std::lround(std::hypot(forward, right)));
 }
 ActionStatus MoveInchwiseAction::isComplete() const
 {
     const auto player = GW::Agents::GetControlledCharacter();
     if (!player) return ActionStatus::Error;
 
-    return player->GetIsMoving() ? ActionStatus::Running : ActionStatus::Complete;
+    if (stepPending) {
+        constexpr auto reachedDistance = 0.1f;
+        constexpr auto stepTimeout = std::chrono::milliseconds{100};
+
+        const auto reached = GW::GetDistance(player->pos, stepTarget) < reachedDistance;
+        const auto settledElsewhere = !player->GetIsMoving() && GW::GetDistance(player->pos, stepStart) > 0.01f;
+        const auto timedOut = std::chrono::steady_clock::now() - stepSentTime >= stepTimeout;
+        if (!reached && !settledElsewhere && !timedOut) return ActionStatus::Running;
+        stepPending = false;
+    }
+    if (remainingSteps <= 0) return ActionStatus::Complete;
+
+    // Shorter gaps trip a server-side rate limit, after which steps no longer pass through entities for a while.
+    constexpr auto minStepInterval = std::chrono::milliseconds{85};
+    if (player->GetIsMoving() || std::chrono::steady_clock::now() - stepSentTime < minStepInterval) return ActionStatus::Running;
+
+    stepSentTime = std::chrono::steady_clock::now();
+    --remainingSteps;
+
+    const auto offset = InchwiseOffset(*player, forward, right, refFrame);
+    const auto manhattanLength = offset ? std::abs(offset->x) + std::abs(offset->y) : 0.f;
+    if (manhattanLength < 1e-3f) return ActionStatus::Running;
+
+    axisError += std::abs(offset->x) / manhattanLength;
+    const auto stepAlongX = axisError >= 0.5f;
+    if (stepAlongX) axisError -= 1.f;
+
+    stepStart = player->pos;
+    stepTarget = stepAlongX ? GW::GamePos{stepStart.x + (offset->x < 0 ? -1.f : 1.f), stepStart.y, stepStart.zplane}
+                            : GW::GamePos{stepStart.x, stepStart.y + (offset->y < 0 ? -1.f : 1.f), stepStart.zplane};
+    stepPending = true;
+
+    GW::GameThread::Enqueue([target = stepTarget]() GWCA_SAFE_POINT { GW::Agents::Move(target); });
+    return ActionStatus::Running;
 }
 void MoveInchwiseAction::drawSettings()
 {
@@ -451,6 +488,8 @@ void MoveInchwiseAction::drawSettings()
     ImGui::SameLine();
     drawEnumButton(refFrame, {.last = ReferenceFrame::Camera, .width = 180.f});
     ImGui::PopItemWidth();
+    ImGui::SameLine();
+    PluginGui::ShowHelp("Walks the distance in single 1-inch steps, each exactly north, east, south or west, mixed to follow the chosen direction. Each step follows the current camera (or character) direction. A distance of 1 takes the cardinal direction closest to it. A blocked step still counts towards the distance.");
 
     ImGui::PopID();
 }
