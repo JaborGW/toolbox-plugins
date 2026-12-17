@@ -98,7 +98,7 @@ namespace {
 
 void InitializePathing()
 {
-    FindPath_Func = reinterpret_cast<FindPath_pt>(GamePatterns::FindFunction(GamePatterns::FindPath));
+    FindPath_Func = reinterpret_cast<FindPath_pt>(GamePatterns::FindPathFunction());
 }
 
 bool IsPathingAvailable()

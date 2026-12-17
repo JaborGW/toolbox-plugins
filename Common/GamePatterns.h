@@ -34,6 +34,12 @@ namespace GamePatterns {
         {"\x8b\x5d\x00\x8b\x7d\x00\x8b\x70\x00\xd9\x03\xd9\x5d\x00\xd9\x43\x00", "xx?xx?xx?xxxx?xx?"},
         {"\xd9\x05\x00\x00\x00\x00\xd8\x5d\x00\xdf\xe0\xf6\xc4\x01\x75\x00\x8b\x4d\x00\x8b\x03", "xx????xx?xxxxxx?xx?xx"},
     }};
+    // An independent route to FindPath (from gwtasdevs/fallback): it holds in every build since 2019, the byte anchors since 37508.
+    constexpr Assertion FindPathAssertion{"FindPath", "AgTrack.cpp", "asyncPtr"};
+    constexpr Anchor FindPathDistanceCheck{"\xd8\xd1\xdf\xe0\xdd\xd9\xf6\xc4\x01", "xxxxxxxxx"};
+    constexpr Anchor FindPathCall{"\xe8\x00\x00\x00\x00\x83\xc4\x18", "x????xxx"};
+    constexpr uintptr_t max_find_path_check_distance = 0x100;
+    constexpr uintptr_t max_find_path_call_distance = 0x80;
     constexpr Assertion SendPacket{"CtoS SendPacket", "MsgConn.cpp", "bytes >= sizeof(dword)"};
     constexpr Assertion GameServerObject{"CtoS game server object", "GcGameCmd.cpp", "No valid case for switch variable 'code'"};
     constexpr Anchor StoCGameServerUse{"\x75\x04\x33\xc0\x5d\xc3\x8b\x41\x08\xa8\x01\x75", "xxxxxxxxxxxx"};
@@ -137,6 +143,25 @@ namespace GamePatterns {
         return GW::Scanner::FindAssertion(assertion.file, assertion.message, 0, 0);
     }
 
+    inline uintptr_t FindForward(const uintptr_t from, const Anchor& anchor, const uintptr_t range)
+    {
+        const auto length = std::strlen(anchor.mask);
+        const auto bytes = reinterpret_cast<const uint8_t*>(from);
+        if (!from || !IsReadable(bytes, range + length)) {
+            return 0;
+        }
+        for (uintptr_t i = 0; i < range; ++i) {
+            auto matches = true;
+            for (size_t j = 0; j < length && matches; ++j) {
+                matches = anchor.mask[j] != 'x' || bytes[i + j] == static_cast<uint8_t>(anchor.bytes[j]);
+            }
+            if (matches) {
+                return from + i;
+            }
+        }
+        return 0;
+    }
+
     inline uintptr_t FindSendPacket()
     {
         const auto assertion = FindAssertion(SendPacket);
@@ -198,6 +223,24 @@ namespace GamePatterns {
             return 0;
         }
         return call + 5 + static_cast<int32_t>(ReadDword(bytes + 1));
+    }
+
+    inline uintptr_t FindPathFromAssertion()
+    {
+        const auto check = FindForward(FindAssertion(FindPathAssertion), FindPathDistanceCheck, max_find_path_check_distance);
+        const auto call = check ? FindForward(check + std::strlen(FindPathDistanceCheck.mask), FindPathCall, max_find_path_call_distance) : 0;
+        const auto function = call ? NearCallTarget(call) : 0;
+        return IsFunctionStart(function) ? function : 0;
+    }
+
+    inline uintptr_t FindPathFunction()
+    {
+        const auto from_anchors = FindFunction(FindPath);
+        const auto from_assertion = FindPathFromAssertion();
+        if (from_anchors && from_assertion && from_anchors != from_assertion) {
+            return 0;
+        }
+        return from_anchors ? from_anchors : from_assertion;
     }
 
     // The game's resync-all-agents wrapper has no frame: a call that fetches the agent context, then a tail jump.
@@ -270,15 +313,16 @@ namespace GamePatterns {
     }
 
     // The call-target (ping) sender stub is found by the opcode it stores at [ebp-0x10], which moves when the client renumbers.
+    // The whole dword and the call after it: the opcode byte alone matched other stores in older builds.
     struct CallTargetPattern {
-        char bytes[5] = {'\xc7', '\x45', '\xf0', 0, 0};
+        char bytes[9] = {'\xc7', '\x45', '\xf0', 0, 0, 0, 0, '\xe8', 0};
         FunctionPattern pattern{"Ping (call target)", {}};
 
         CallTargetPattern()
         {
             if (const auto send_dialog = SendDialogOpcode()) {
                 bytes[3] = static_cast<char>(send_dialog - call_target_before_send_dialog);
-                pattern.anchors[0] = {bytes, "xxxx"};
+                pattern.anchors[0] = {bytes, "xxxxxxxx"};
             }
         }
 

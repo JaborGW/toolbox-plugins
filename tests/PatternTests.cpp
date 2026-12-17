@@ -137,6 +137,29 @@ namespace {
         return result;
     }
 
+    Result CheckFindPath()
+    {
+        const auto function = GamePatterns::FindPathFunction();
+        auto result = Function(function, "no source resolved (or they disagree)");
+        if (result.status == Status::Failed) {
+            return result;
+        }
+        auto sources = 0;
+        auto agreeing = 0;
+        for (const auto& anchor : GamePatterns::FindPath.anchors) {
+            ++sources;
+            agreeing += GamePatterns::FindFunction(anchor) == function;
+        }
+        ++sources;
+        agreeing += GamePatterns::FindPathFromAssertion() == function;
+        result.detail += ", " + std::to_string(agreeing) + "/" + std::to_string(sources) + " anchors (2 patterns, 1 assertion)";
+        if (agreeing != sources) {
+            result.status = Status::Warning;
+            result.detail += " (update the anchor that no longer matches)";
+        }
+        return result;
+    }
+
     const Check game_checks[] = {
         {"SendAgentDialog (DirectDialog)", [] { return Function(GamePatterns::FindSendAgentDialog(), "caller pattern"); }},
         {"CtoS SendPacket", [] { return Function(GamePatterns::FindSendPacket(), "assertion"); }},
@@ -154,7 +177,7 @@ namespace {
              return result;
          }},
         {"SideWalk", [] { return CheckFunctionPattern(GamePatterns::SideWalk); }},
-        {"FindPath", [] { return CheckFunctionPattern(GamePatterns::FindPath); }},
+        {"FindPath", CheckFindPath},
     };
 
     bool Report(const char* name, const Result& result)
