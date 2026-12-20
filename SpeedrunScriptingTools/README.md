@@ -89,4 +89,4 @@ The code is in `Scripting/ActionImpls.cpp`.
 
 ### How often it happens by accident
 
-The destination's y has to be the same float as the seam's. Near a coordinate of 16000 neighbouring floats are 0.002 apart, and seams are some tens of units apart, so an arbitrary jump across a plane boundary hits one about once in 30,000 tries, and less often at smaller coordinates, where floats are denser. This is an estimate, not a measured rate. Two earlier accidental jumps that were marked on the map from video, one at a gate in Urgoz's Warren and one at the Pits bridge, fit the mechanism: a straight walk from the marked cast spot in the direction away from the target ends at the marked landing, after 3684 and 1528 units. The marks are only good to about 100 units.
+The destination's y has to be the same float as the seam's. Near a coordinate of 16000 neighbouring floats are 0.002 apart, and seams are some tens of units apart, so an arbitrary jump across a plane boundary hits one about once in 30,000 tries, and less often at smaller coordinates, where floats are denser. This is an estimate, not a measured rate. 
