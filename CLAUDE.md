@@ -23,7 +23,7 @@ tests/PatternTests.cpp offline checks of every game-function lookup
 test-data/Gw.exe       (ignored) client the pattern tests run against
 ```
 
-Plugins: AgentPopTimer, DeathPenaltyTimer, DhuumCalculator, DialogsWindow, FlatBowRangeIndicator, Follow, GWSplits, LeechSignetCancel, PathingVisualizer, PitsSoulsWindow, ProjectileIndicator, RawDialogs, Resync, ShadowstepPredictor, SkinChanger, Slowload, SpeedrunScriptingTools (SST), TargetEverything, UseSkill. The README has a one-line description of each.
+Plugins: AgentPopTimer, DeathPenaltyTimer, DhuumCalculator, DialogsWindow, FlatBowRangeIndicator, Follow, GWSplits, LeechSignetCancel, NightmareCounter, PathingVisualizer, PitsSoulsWindow, ProjectileIndicator, RawDialogs, Resync, RouteRecorder, ShadowstepPredictor, SkinChanger, Slowload, SpeedrunScriptingTools (SST), TargetEverything, UseSkill. The README has a one-line description of each.
 
 ## Relationship to GWToolbox++
 
