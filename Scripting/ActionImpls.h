@@ -19,6 +19,7 @@
 
 #include <chrono>
 #include <unordered_set>
+#include <vector>
 
 class MoveToAction : public Action {
 public:
@@ -674,6 +675,36 @@ public:
 
 private:
     int id = 0;
+};
+
+class OmegaJumpAction : public Action {
+public:
+    enum class Stage { WalkToTargetSpot, AwaitMinipet, WalkToCastSpot, Failed };
+
+    OmegaJumpAction();
+    OmegaJumpAction(InputStream&);
+    ActionType type() const final { return ActionType::OmegaJump; }
+    void initialAction() GWCA_GAME_THREAD final;
+    ActionStatus isComplete() const GWCA_GAME_THREAD final;
+    void drawSettings() final;
+    void serialize(OutputStream&) const final;
+
+private:
+    GW::Vec2f castSpot{};
+    GW::Vec2f aimPoint{};
+    int minipetItemModelId = 36651;
+    uint16_t minipetAgentModelId = 350;
+
+    mutable Stage stage = Stage::WalkToTargetSpot;
+    mutable std::vector<uint32_t> minipetsBeforePop;
+    mutable int itemUses = 0;
+    mutable std::chrono::steady_clock::time_point lastItemUse = std::chrono::steady_clock::now();
+    mutable GW::GamePos walkGoal{};
+    mutable GW::Vec2f plannedCastSpot{};
+    mutable GW::Vec2f minipetSpot{};
+    mutable uint32_t minipetId = 0;
+    mutable std::chrono::steady_clock::time_point startTime = std::chrono::steady_clock::now();
+    mutable std::chrono::steady_clock::time_point lastOffGoal = std::chrono::steady_clock::now();
 };
 
 bool IsPingAvailable();

@@ -54,6 +54,7 @@ enum class ActionType : int {
     LoadSkillbar,
     DestroyItem,
     DropItem,
+    OmegaJump,
 
     Count
 };

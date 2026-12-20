@@ -32,12 +32,21 @@
 #include <GWCA/GameEntities/Party.h>
 #include <GWCA/GameEntities/Quest.h>
 #include <GWCA/GameEntities/Camera.h>
+#include <GWCA/GameEntities/Pathing.h>
 
 #include <GWCA/Utilities/Scanner.h>
 
 #include <misc/cpp/imgui_stdlib.h>
 #include <PluginGui.h>
+#include <PluginChat.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <format>
+#include <limits>
 #include <span>
+#include <vector>
+#include <xmmintrin.h>
 #include <numbers>
 #include <optional>
 
@@ -47,6 +56,25 @@ namespace {
     constexpr float indent = 25.f;
     constexpr double eps = 1e-3;
     GW::HookEntry goToTargetActionHook;
+
+    struct MoveTarget {
+        float x;
+        float y;
+        uint32_t plane;
+        uint32_t trapezoid;
+    };
+
+    // GWCA's Move hands the plane to the game as a float, which only plane 0 survives.
+    GWCA_GAME_THREAD void moveOnPlane(const GW::GamePos& pos)
+    {
+        static const auto move = reinterpret_cast<void(__cdecl*)(MoveTarget*)>(GamePatterns::FindMoveTo());
+        if (!move || pos.zplane == 0) {
+            GW::Agents::Move(pos);
+            return;
+        }
+        MoveTarget target{pos.x, pos.y, pos.zplane, 0};
+        move(&target);
+    }
 
     GW::Constants::Bag toGwcaBag(Bag bag)
     {
@@ -2721,6 +2749,350 @@ void DestroyItemAction::drawSettings()
     ImGui::PushItemWidth(90.f);
     ImGui::SameLine();
     GameIdInput::Draw("model ID", id);
+    ImGui::PopItemWidth();
+
+    ImGui::PopID();
+}
+
+/// ------------- OmegaJumpAction -------------
+namespace {
+    constexpr float omegaJumpLength = 312.f;
+    constexpr float omegaSearchRange = 5000.f;
+    constexpr float omegaTargetGap = 100.f;
+    constexpr float omegaSeamSlack = 150.f;
+    constexpr float omegaSeamSlackWhenTilting = 40.f;
+    constexpr float defaultAimDistance = 1000.f;
+
+    struct PathPoint {
+        GW::GamePos pos;
+        const GW::PathingTrapezoid* trapezoid;
+    };
+
+    bool isUnderPoint(const GW::PathingMap& plane, const GW::Vec2f& point)
+    {
+        return std::ranges::any_of(std::span{plane.trapezoids, plane.trapezoid_count}, [&point](const GW::PathingTrapezoid& trapezoid) {
+            if (point.y > trapezoid.YT || point.y < trapezoid.YB) return false;
+            const auto height = trapezoid.YT - trapezoid.YB;
+            const auto fromBottom = height > 0.f ? (point.y - trapezoid.YB) / height : 0.f;
+            return std::lerp(trapezoid.XBL, trapezoid.XTL, fromBottom) <= point.x && point.x <= std::lerp(trapezoid.XBR, trapezoid.XTR, fromBottom);
+        });
+    }
+
+    bool planeUnder(const GW::PathingMapArray& planes, const GW::Vec2f& point, const uint32_t preferred, uint32_t* plane)
+    {
+        if (preferred < planes.size() && isUnderPoint(planes[preferred], point)) {
+            *plane = preferred;
+            return true;
+        }
+        for (uint32_t i = 0; i < planes.size(); ++i) {
+            if (isUnderPoint(planes[i], point)) {
+                *plane = i;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // The server adds 312 * unit(caster - target) in single precision; these four orderings all fit the measured landings.
+    bool landsOnSeam(const GW::Vec2f& caster, const GW::Vec2f& target, const float seam, GW::Vec2f* destination)
+    {
+        const auto sx = _mm_set_ss(caster.x);
+        const auto sy = _mm_set_ss(caster.y);
+        const auto dx = _mm_sub_ss(sx, _mm_set_ss(target.x));
+        const auto dy = _mm_sub_ss(sy, _mm_set_ss(target.y));
+        const auto length = _mm_sqrt_ss(_mm_add_ss(_mm_mul_ss(dx, dx), _mm_mul_ss(dy, dy)));
+        const auto jump = _mm_set_ss(omegaJumpLength);
+        const auto inverse = _mm_div_ss(_mm_set_ss(1.f), length);
+        const std::array ys{
+            _mm_add_ss(sy, _mm_mul_ss(_mm_div_ss(dy, length), jump)),
+            _mm_add_ss(sy, _mm_mul_ss(dy, _mm_div_ss(jump, length))),
+            _mm_add_ss(sy, _mm_mul_ss(_mm_mul_ss(dy, inverse), jump)),
+            _mm_add_ss(sy, _mm_mul_ss(dy, _mm_mul_ss(inverse, jump))),
+        };
+        if (!std::ranges::all_of(ys, [seam](const __m128 y) { return _mm_cvtss_f32(y) == seam; })) return false;
+        *destination = {_mm_cvtss_f32(_mm_add_ss(sx, _mm_mul_ss(_mm_div_ss(dx, length), jump))), seam};
+        return true;
+    }
+
+    GWCA_GAME_THREAD bool readyShadowStep(uint32_t* slot)
+    {
+        const auto skillbar = GW::SkillbarMgr::GetPlayerSkillbar();
+        if (!skillbar) return false;
+        const auto skills = std::span<GW::SkillbarSkill>{skillbar->skills};
+        const auto ready = std::ranges::find_if(skills, [](const auto& s) {
+            return (s.skill_id == GW::Constants::SkillID::Vipers_Defense || s.skill_id == GW::Constants::SkillID::Heart_of_Shadow) && s.GetRecharge() == 0;
+        });
+        if (ready == skills.end()) return false;
+        *slot = static_cast<uint32_t>(ready - skills.begin());
+        return true;
+    }
+
+    GWCA_GAME_THREAD std::vector<uint32_t> minipetsNear(const GW::GamePos& spot, const uint16_t modelId)
+    {
+        std::vector<uint32_t> ids;
+        const auto agents = GW::Agents::GetAgentArray();
+        if (!agents) return ids;
+        for (const auto agent : *agents) {
+            const auto living = agent ? agent->GetAsAgentLiving() : nullptr;
+            if (living && living->allegiance == GW::Constants::Allegiance::Npc_Minipet && living->player_number == modelId && GW::GetDistance(living->pos, spot) < GW::Constants::Range::Nearby) {
+                ids.push_back(living->agent_id);
+            }
+        }
+        return ids;
+    }
+
+    GWCA_GAME_THREAD bool pathEnd(const GW::GamePos& from, const GW::GamePos& to, GW::GamePos* end)
+    {
+        using FindPath_pt = void(__cdecl*)(PathPoint* start, PathPoint* goal, float range, uint32_t maxCount, uint32_t* count, PathPoint* path);
+        static const auto findPath = reinterpret_cast<FindPath_pt>(GamePatterns::FindPathFunction());
+        if (!findPath) return false;
+        PathPoint start{from, nullptr};
+        PathPoint goal{to, nullptr};
+        std::array<PathPoint, 64> path{};
+        auto count = static_cast<uint32_t>(path.size());
+        findPath(&start, &goal, omegaSearchRange, count, &count, path.data());
+        if (count == 0 || count > path.size()) return false;
+        *end = path[count - 1].pos;
+        return true;
+    }
+
+    std::vector<float> seamsNear(const GW::PathingMapArray& planes, const GW::Vec2f& destination, const float slack, const uint32_t excludedPlane)
+    {
+        std::vector<float> seams;
+        for (uint32_t i = 0; i < planes.size(); ++i) {
+            if (i == excludedPlane) continue;
+            for (const auto& trapezoid : std::span{planes[i].trapezoids, planes[i].trapezoid_count}) {
+                if (std::min(trapezoid.XTL, trapezoid.XBL) > destination.x + 60.f || std::max(trapezoid.XTR, trapezoid.XBR) < destination.x - 60.f) continue;
+                for (const auto y : {trapezoid.YT, trapezoid.YB}) {
+                    if (std::abs(y - destination.y) <= slack) seams.push_back(y);
+                }
+            }
+        }
+        std::ranges::sort(seams);
+        seams.erase(std::unique(seams.begin(), seams.end()), seams.end());
+        std::ranges::sort(seams, {}, [&destination](const float y) { return std::abs(y - destination.y); });
+        return seams;
+    }
+
+    // Before the minipet exists: a spot near `wanted` whose jump ends on a seam that gives the long jump, with room for the
+    // minipet behind it. It is moved along the bearing, or sideways when the bearing is too flat to change the destination's y.
+    GWCA_GAME_THREAD bool chooseCastSpot(const GW::Vec2f& wanted, const GW::Vec2f& bearing, const uint32_t currentPlane, GW::Vec2f* castSpot)
+    {
+        const auto planes = GW::Map::GetPathingMap();
+        if (!planes) return false;
+        const auto alongBearing = std::abs(bearing.y) >= 0.5f;
+        const GW::Vec2f shiftDirection = alongBearing ? bearing : GW::Vec2f{-bearing.y, bearing.x};
+        const GW::Vec2f wantedDestination{wanted.x + omegaJumpLength * bearing.x, wanted.y + omegaJumpLength * bearing.y};
+        for (const auto seam : seamsNear(*planes, wantedDestination, omegaSeamSlack, std::numeric_limits<uint32_t>::max())) {
+            const auto shift = (seam - wantedDestination.y) / shiftDirection.y;
+            const GW::Vec2f spot{wanted.x + shift * shiftDirection.x, wanted.y + shift * shiftDirection.y};
+            const GW::Vec2f minipetSpot{spot.x - omegaTargetGap * bearing.x, spot.y - omegaTargetGap * bearing.y};
+            uint32_t plane = 0;
+            uint32_t minipetPlane = 0;
+            if (!planeUnder(*planes, spot, currentPlane, &plane) || !planeUnder(*planes, minipetSpot, plane, &minipetPlane)) continue;
+            const GW::GamePos from{spot.x, spot.y, plane};
+            GW::GamePos landing;
+            if (pathEnd(from, {spot.x + omegaJumpLength * bearing.x, seam, plane}, &landing) && GW::GetDistance(from, landing) > omegaJumpLength + 40.f) {
+                *castSpot = spot;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    GWCA_GAME_THREAD bool planOmegaJump(const GW::Vec2f& nominalSpot, const GW::Vec2f& bearing, const GW::Vec2f& target, const uint32_t currentPlane, GW::GamePos* castSpot)
+    {
+        const auto planes = GW::Map::GetPathingMap();
+        if (!planes) return false;
+        const auto nominalGap = std::max(20.f, (nominalSpot.x - target.x) * bearing.x + (nominalSpot.y - target.y) * bearing.y);
+        const GW::Vec2f nominalCast{target.x + nominalGap * bearing.x, target.y + nominalGap * bearing.y};
+        uint32_t castPlane = 0;
+        if (!planeUnder(*planes, nominalCast, currentPlane, &castPlane)) return false;
+        const GW::Vec2f nominalDestination{nominalCast.x + omegaJumpLength * bearing.x, nominalCast.y + omegaJumpLength * bearing.y};
+
+        const auto slack = std::abs(bearing.y) >= 0.5f ? omegaSeamSlack : omegaSeamSlackWhenTilting;
+        const auto seams = seamsNear(*planes, nominalDestination, slack, castPlane);
+
+        const auto shifted = [](float value, int ulps) {
+            for (; ulps > 0; --ulps) value = std::nextafter(value, std::numeric_limits<float>::infinity());
+            for (; ulps < 0; ++ulps) value = std::nextafter(value, -std::numeric_limits<float>::infinity());
+            return value;
+        };
+        for (const auto seam : seams) {
+            auto direction = bearing;
+            auto gap = nominalGap;
+            if (std::abs(bearing.y) >= 0.5f) {
+                gap = (seam - target.y) / bearing.y - omegaJumpLength;
+            }
+            else {
+                const auto sine = (seam - target.y) / (gap + omegaJumpLength);
+                if (std::abs(sine) > 0.9f) continue;
+                direction = {std::copysign(std::sqrt(1.f - sine * sine), bearing.x), sine};
+            }
+            if (gap < 20.f) continue;
+            const GW::Vec2f cast{target.x + gap * direction.x, target.y + gap * direction.y};
+            uint32_t plane = 0;
+            if (!planeUnder(*planes, cast, castPlane, &plane) || plane != castPlane) continue;
+
+            auto triedSeam = false;
+            for (auto i = -100; i <= 100 && !triedSeam; ++i) {
+                for (auto j = -40; j <= 40 && !triedSeam; ++j) {
+                    const GW::Vec2f candidate{shifted(cast.x, i), shifted(cast.y, j)};
+                    GW::Vec2f destination;
+                    if (!landsOnSeam(candidate, target, seam, &destination)) continue;
+                    triedSeam = true;
+                    const GW::GamePos from{candidate.x, candidate.y, castPlane};
+                    GW::GamePos landing;
+                    if (pathEnd(from, {destination.x, destination.y, castPlane}, &landing) && GW::GetDistance(from, landing) > omegaJumpLength + 40.f) {
+                        *castSpot = from;
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+}
+
+OmegaJumpAction::OmegaJumpAction()
+{
+    if (const auto player = GW::Agents::GetControlledCharacter()) {
+        castSpot = {player->pos.x, player->pos.y};
+        aimPoint = {castSpot.x + defaultAimDistance * player->rotation_cos, castSpot.y + defaultAimDistance * player->rotation_sin};
+    }
+}
+OmegaJumpAction::OmegaJumpAction(InputStream& stream)
+{
+    stream >> castSpot.x >> castSpot.y >> aimPoint.x >> aimPoint.y >> minipetItemModelId >> minipetAgentModelId;
+}
+void OmegaJumpAction::serialize(OutputStream& stream) const
+{
+    Action::serialize(stream);
+
+    stream << castSpot.x << castSpot.y << aimPoint.x << aimPoint.y << minipetItemModelId << minipetAgentModelId;
+}
+void OmegaJumpAction::initialAction()
+{
+    Action::initialAction();
+
+    stage = Stage::WalkToTargetSpot;
+    minipetId = 0;
+    itemUses = 0;
+    startTime = lastOffGoal = std::chrono::steady_clock::now();
+
+    const auto player = GW::Agents::GetControlledCharacter();
+    const auto planes = GW::Map::GetPathingMap();
+    uint32_t plane = 0;
+    uint32_t slot = 0;
+    if (!player || !planes || GW::GetDistance(castSpot, aimPoint) < 1.f) {
+        stage = Stage::Failed;
+        return;
+    }
+    if (!readyShadowStep(&slot)) {
+        PluginChat::Write(L"SST", L"Omega jump: neither Viper's Defense nor Heart of Shadow is ready");
+        stage = Stage::Failed;
+        return;
+    }
+    const auto bearing = GW::Normalize(aimPoint - castSpot);
+    if (!chooseCastSpot(castSpot, bearing, player->pos.zplane, &plannedCastSpot)) {
+        PluginChat::Write(L"SST", L"Omega jump: no spot near the cast position gives a long jump");
+        stage = Stage::Failed;
+        return;
+    }
+    const GW::Vec2f targetSpot{plannedCastSpot.x - omegaTargetGap * bearing.x, plannedCastSpot.y - omegaTargetGap * bearing.y};
+    if (!planeUnder(*planes, targetSpot, player->pos.zplane, &plane)) {
+        PluginChat::Write(L"SST", L"Omega jump: the spot for the minipet, 100 behind the cast spot, is not walkable");
+        stage = Stage::Failed;
+        return;
+    }
+    walkGoal = {targetSpot.x, targetSpot.y, plane};
+    GW::GameThread::Enqueue([goal = walkGoal]() GWCA_SAFE_POINT { moveOnPlane(goal); });
+}
+ActionStatus OmegaJumpAction::isComplete() const
+{
+    const auto failed = [this](const std::wstring_view reason) {
+        PluginChat::Write(L"SST", std::format(L"Omega jump: {}", reason));
+        stage = Stage::Failed;
+        return ActionStatus::Error;
+    };
+    const auto player = GW::Agents::GetControlledCharacter();
+    if (stage == Stage::Failed || !player) return ActionStatus::Error;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - startTime > std::chrono::seconds{4}) return failed(L"timed out");
+
+    const auto useMinipetItem = [this, now](const int times) {
+        const auto item = FindMatchingItem(minipetItemModelId);
+        if (!item) return false;
+        itemUses += times;
+        lastItemUse = now;
+        GW::GameThread::Enqueue([times, itemId = item->item_id]() GWCA_SAFE_POINT {
+            const auto current = GW::Items::GetItemById(itemId);
+            for (auto i = 0; current && i < times; ++i) GW::Items::UseItem(current);
+        });
+        return true;
+    };
+
+    if (stage == Stage::AwaitMinipet) {
+        if (!minipetId) {
+            const auto nearby = minipetsNear(player->pos, minipetAgentModelId);
+            const auto fresh = std::ranges::find_if(nearby, [this](const uint32_t id) { return std::ranges::find(minipetsBeforePop, id) == minipetsBeforePop.end(); });
+            if (fresh != nearby.end()) {
+                minipetId = *fresh;
+            }
+            else if (itemUses < 3 && now - lastItemUse > std::chrono::milliseconds{1500} && !useMinipetItem(1)) {
+                return failed(L"minipet item not found");
+            }
+        }
+        const auto minipet = minipetId ? GW::Agents::GetAgentByID(minipetId) : nullptr;
+        if (!minipet) return ActionStatus::Running;
+        minipetSpot = {minipet->pos.x, minipet->pos.y};
+        if (!planOmegaJump(plannedCastSpot, GW::Normalize(aimPoint - castSpot), minipetSpot, player->pos.zplane, &walkGoal)) return failed(L"no spot near the cast position gives a long jump");
+        lastOffGoal = now;
+        stage = Stage::WalkToCastSpot;
+        GW::GameThread::Enqueue([goal = walkGoal]() GWCA_SAFE_POINT { moveOnPlane(goal); });
+        return ActionStatus::Running;
+    }
+
+    if (player->pos.x != walkGoal.x || player->pos.y != walkGoal.y || player->GetIsMoving()) lastOffGoal = now;
+    if (now - lastOffGoal < std::chrono::milliseconds{200}) return ActionStatus::Running;
+
+    if (stage == Stage::WalkToTargetSpot) {
+        minipetsBeforePop = minipetsNear(player->pos, minipetAgentModelId);
+        if (!useMinipetItem(minipetsBeforePop.empty() ? 1 : 2)) return failed(L"minipet item not found");
+        stage = Stage::AwaitMinipet;
+        return ActionStatus::Running;
+    }
+
+    const auto minipet = GW::Agents::GetAgentByID(minipetId);
+    if (!minipet || minipet->pos.x != minipetSpot.x || minipet->pos.y != minipetSpot.y) return failed(L"the minipet moved");
+    uint32_t slot = 0;
+    if (!readyShadowStep(&slot)) return failed(L"neither Viper's Defense nor Heart of Shadow is ready");
+    GW::GameThread::Enqueue([slot, targetId = minipetId]() GWCA_SAFE_POINT {
+        GW::Agents::ChangeTarget(targetId);
+        GW::SkillbarMgr::UseSkill(slot, targetId);
+    });
+    return ActionStatus::Complete;
+}
+void OmegaJumpAction::drawSettings()
+{
+    ImGui::PushID(drawId());
+
+    ImGui::Text("Omega jump from");
+    ImGui::PushItemWidth(90);
+    ImGui::SameLine();
+    ImGui::InputFloat("x", &castSpot.x, 0.0f, 0.0f);
+    ImGui::SameLine();
+    ImGui::InputFloat("y", &castSpot.y, 0.0f, 0.0f);
+    ImGui::SameLine();
+    ImGui::Text("towards");
+    ImGui::SameLine();
+    ImGui::InputFloat("x##aim", &aimPoint.x, 0.0f, 0.0f);
+    ImGui::SameLine();
+    ImGui::InputFloat("y##aim", &aimPoint.y, 0.0f, 0.0f);
+    ImGui::SameLine();
+    GameIdInput::Draw("Minipet item model ID", minipetItemModelId);
+    ImGui::SameLine();
+    drawModelIDSelector(minipetAgentModelId, "Minipet agent model ID");
     ImGui::PopItemWidth();
 
     ImGui::PopID();

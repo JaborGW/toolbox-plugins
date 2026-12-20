@@ -52,6 +52,8 @@ namespace GamePatterns {
     constexpr Anchor ResyncAllCaller{"\x50\xe8\x00\x00\x00\x00\x83\xc4\x0c\x85\xc0\x75\x05\xe8\x00\x00\x00\x00\x83\x7d\x18\x00", "xx????xxxxxxxx????xxxx"};
     constexpr uintptr_t resync_all_call_in_caller = 0x0D;
 
+    constexpr Anchor MoveToCaller{"\xe8\x00\x00\x00\x00\x83\xc4\x0c\x85\xff\x74\x0b\x56\x6a\x03", "x????xxxxxxxxxx"};
+
     constexpr uint32_t interact_gadget_after_send_dialog = 0x16;
     constexpr uint32_t send_signpost_dialog_after_send_dialog = 0x18;
     constexpr uint32_t call_target_before_send_dialog = 0x18;
@@ -227,6 +229,12 @@ namespace GamePatterns {
             return 0;
         }
         return call + 5 + static_cast<int32_t>(ReadDword(bytes + 1));
+    }
+
+    inline uintptr_t FindMoveTo()
+    {
+        const auto function = NearCallTarget(FindUnique(MoveToCaller));
+        return IsFunctionStart(function) ? function : 0;
     }
 
     inline uintptr_t FindPathFromAssertion()

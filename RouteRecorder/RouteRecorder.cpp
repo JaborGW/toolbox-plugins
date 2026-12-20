@@ -142,7 +142,7 @@ namespace {
 
     std::string Position(const GW::GamePos& pos)
     {
-        return std::format(R"(,"x":{:.1f},"y":{:.1f},"plane":{})", pos.x, pos.y, pos.zplane);
+        return std::format(R"(,"x":{:.5f},"y":{:.5f},"plane":{})", pos.x, pos.y, pos.zplane);
     }
 
     void Stop()

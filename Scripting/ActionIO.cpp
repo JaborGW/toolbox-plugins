@@ -6,7 +6,7 @@
 namespace {
     ActionPtr makeAction(ActionType type)
     {
-        static_assert((int)ActionType::Count == 46);
+        static_assert((int)ActionType::Count == 47);
         switch (type) {
             case ActionType::MoveTo:
                 return std::make_shared<MoveToAction>();
@@ -68,6 +68,8 @@ namespace {
                 return std::make_shared<WaitUntilAction>();
             case ActionType::MoveInchwise:
                 return std::make_shared<MoveInchwiseAction>();
+            case ActionType::OmegaJump:
+                return std::make_shared<OmegaJumpAction>();
             case ActionType::GWKey:
                 return std::make_shared<GWKeyAction>();
             case ActionType::EquipItemBySlot:
@@ -104,7 +106,7 @@ namespace {
 
 std::string_view toString(ActionType type)
 {
-    static_assert((int)ActionType::Count == 46);
+    static_assert((int)ActionType::Count == 47);
     switch (type) {
         case ActionType::MoveTo:
             return "Move to Position";
@@ -166,6 +168,8 @@ std::string_view toString(ActionType type)
             return "Wait until";
         case ActionType::MoveInchwise:
             return "Inchwise";
+        case ActionType::OmegaJump:
+            return "Omega jump";
         case ActionType::GWKey:
             return "Guild Wars Key";
         case ActionType::EquipItemBySlot:
@@ -201,7 +205,7 @@ std::string_view toString(ActionType type)
 
 ActionPtr readAction(InputStream& stream)
 {
-    static_assert((int)ActionType::Count == 46);
+    static_assert((int)ActionType::Count == 47);
     int type;
 
     stream >> type;
@@ -212,6 +216,8 @@ ActionPtr readAction(InputStream& stream)
             return std::make_shared<MoveToTargetPositionAction>(stream);
         case ActionType::MoveInchwise:
             return std::make_shared<MoveInchwiseAction>(stream);
+        case ActionType::OmegaJump:
+            return std::make_shared<OmegaJumpAction>(stream);
         case ActionType::Cast:
             return std::make_shared<CastAction>(stream);
         case ActionType::CastBySlot:
@@ -329,7 +335,7 @@ ActionPtr drawActionSelector(float width)
 
     if (ImGui::BeginPopup("Add action")) 
     {
-        drawSubMenu("Movement", std::array{ActionType::MoveTo, ActionType::MoveToTargetPosition, ActionType::MoveInchwise, ActionType::KeyboardMove});
+        drawSubMenu("Movement", std::array{ActionType::MoveTo, ActionType::MoveToTargetPosition, ActionType::MoveInchwise, ActionType::KeyboardMove, ActionType::OmegaJump});
         drawSubMenu("Skill", std::array{ActionType::Cast, ActionType::CastBySlot, ActionType::DropBuff, ActionType::UseHeroSkill, ActionType::LoadSkillbar});
         drawSubMenu("Interaction", std::array{ActionType::SendDialog, ActionType::GoToTarget, ActionType::AutoAttackTarget});
         drawSubMenu("Targeting", std::array{ActionType::ChangeTarget, ActionType::StoreTarget, ActionType::RestoreTarget, ActionType::ClearTarget});

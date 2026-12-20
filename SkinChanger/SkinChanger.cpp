@@ -405,6 +405,9 @@ namespace {
 
         const auto encoded_name = transmo.name_to_apply.empty() ? std::wstring{} : L"\x108\x107" + PluginUtils::StringToWString(transmo.name_to_apply) + L"\x1";
         GW::GameThread::Enqueue([npc_id = transmo.npc_id, encoded_name, agent_id, scale] {
+            if (!GW::Agents::GetAgentByID(agent_id)) {
+                return;
+            }
             GW::Packet::StoC::AgentScale scale_packet{};
             scale_packet.header = GW::Packet::StoC::AgentScale::STATIC_HEADER;
             scale_packet.agent_id = agent_id;

@@ -6,7 +6,7 @@ Plugins for Guild Wars speedrunning, built for [GWToolbox++](https://github.com/
 
 | Plugin | What it does |
 |---|---|
-| SpeedrunScriptingTools | Scripts made of triggers, conditions and actions (hotkeys, movement, casting, dialogs, pings, ...). |
+| SpeedrunScriptingTools | Scripts made of triggers, conditions and actions (hotkeys, movement, casting, dialogs, pings, ...). The Omega jump action is explained in [SpeedrunScriptingTools/README.md](SpeedrunScriptingTools/README.md). |
 | GWSplits | Split timer for runs, with splits completed automatically by script conditions. |
 | AgentPopTimer | Timer for the minipet/GitB repop cooldown. |
 | DeathPenaltyTimer | Time since your last resurrection. |
