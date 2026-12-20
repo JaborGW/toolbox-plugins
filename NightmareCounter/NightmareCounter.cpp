@@ -11,8 +11,8 @@
 #include <GWCA/GameEntities/Agent.h>
 #include <GWCA/Managers/AgentMgr.h>
 #include <GWCA/Managers/ChatMgr.h>
-#include <GWCA/Managers/GameThreadMgr.h>
 #include <GWCA/Managers/MapMgr.h>
+#include <GWCA/Managers/PartyMgr.h>
 #include <GWCA/Packets/StoC.h>
 #include <GWCA/Utilities/Hook.h>
 #include <GWCA/stdlib/StoCMgr.h>
@@ -77,6 +77,7 @@ namespace {
     int certain_minimum = 3;
     int possible_minimum = 4;
     bool warn_far_west = false;
+    bool announce_to_team = false;
 
     std::mutex shared_mutex;
     std::string viable_command;
@@ -87,6 +88,7 @@ namespace {
     std::map<uint32_t, SeenAgent> agents_seen;
     bool run_seen_from_load = false;
     bool in_chamber = false;
+    bool in_normal_mode = false;
     Clock::time_point loaded_at;
     Reading reading = Reading::Waiting;
     uint32_t created = 0;
@@ -173,7 +175,13 @@ namespace {
         const auto count = CountWith(north_aatxe);
         const auto viable = IsViable(north_pending ? CountWith(NorthAatxe::Alone) : count);
         verdict = viable ? Verdict::Viable : Verdict::NotViable;
-        PluginChat::Write(chat_sender, std::format(L"{} to {} nightmares: {}.", count.certain, count.possible, viable ? L"viable" : L"not viable"));
+        const auto prediction = std::format(L"Prediction: {} to {} nightmares in chamber. {}", count.certain, count.possible, viable ? L"Viable run" : L"Not a viable run");
+        if (announce_to_team) {
+            GW::Chat::SendChat('#', prediction.c_str());
+        }
+        else {
+            PluginChat::Write(chat_sender, prediction);
+        }
         std::string command;
         {
             const std::lock_guard lock(shared_mutex);
@@ -212,6 +220,9 @@ namespace {
         if (!run_seen_from_load) {
             return "Loaded in the middle of a run: counting starts with the next entry into the Underworld.";
         }
+        if (in_normal_mode) {
+            return "Normal mode: the prediction only works in hard mode.";
+        }
         if (!in_chamber) {
             return "Not in the Underworld.";
         }
@@ -224,7 +235,7 @@ namespace {
         const auto count = CountWith(north_aatxe);
         const auto north = north_aatxe == NorthAatxe::WithNightmare ? "1" : north_aatxe == NorthAatxe::Alone ? "0" : "not seen yet (walk towards 900, 7900)";
         const auto outcome = verdict == Verdict::Viable ? "viable" : verdict == Verdict::NotViable ? "not viable" : "waiting for the north aatxe";
-        return std::format("{} to {} nightmares: {}\nWith the two chamber aatxes: {}\nWest: 1\nCentre: 0 or 1\nWith the north aatxe: {}", count.certain, count.possible, outcome, hole,
+        return std::format("Predicted {} to {} nightmares: {}\nWith the two chamber aatxes: {}\nWest: 1\nCentre: 0 or 1\nWith the north aatxe: {}", count.certain, count.possible, outcome, hole,
             north);
     }
 }
@@ -235,8 +246,10 @@ void NightmareCounter::Update(float)
     Recorder::Update();
 #endif
     const auto player = GW::Map::GetIsMapLoaded() && GW::Map::GetInstanceType() == GW::Constants::InstanceType::Explorable ? GW::Agents::GetControlledCharacter() : nullptr;
+    const auto in_underworld = run_seen_from_load && player && GW::Map::GetMapID() == GW::Constants::MapID::The_Underworld;
     const auto was_in_chamber = in_chamber;
-    in_chamber = run_seen_from_load && player && GW::Map::GetMapID() == GW::Constants::MapID::The_Underworld;
+    in_normal_mode = in_underworld && !GW::PartyMgr::GetIsPartyInHardMode();
+    in_chamber = in_underworld && !in_normal_mode;
     if (in_chamber && !was_in_chamber) {
         loaded_at = Clock::now();
     }
@@ -287,31 +300,34 @@ bool NightmareCounter::WndProc([[maybe_unused]] const UINT message, [[maybe_unus
 
 void NightmareCounter::DrawPluginSettings()
 {
-    ImGui::Checkbox("Wait for the north aatxe before deciding", &wait_for_north);
-    PluginGui::ShowHelp("The north aatxe shows whether it has a nightmare once it is in compass range, about 1000 units north of the spawn.\n"
-                        "The plugin still decides at once when that nightmare could not change the outcome.");
-    ImGui::TextUnformatted("A run is viable if");
-    if (ImGui::RadioButton("at least", !viable_when_possible)) {
+    ImGui::TextWrapped("Predicts how many Dying Nightmares the Underworld chamber holds, a few seconds after you enter and before any of them has popped. Hard mode only.");
+    ImGui::TextWrapped("Not every nightmare can be told in advance, so the prediction is a range such as \"3 to 4\": 3 are there for sure, a 4th may be.");
+    ImGui::Separator();
+    ImGui::TextUnformatted("Call a run viable when the chamber");
+    if (ImGui::RadioButton("has for sure", !viable_when_possible)) {
         viable_when_possible = false;
     }
     ImGui::SameLine();
     ImGui::SetNextItemWidth(90.f);
-    ImGui::InputInt("nightmares are certain", &certain_minimum);
-    if (ImGui::RadioButton("up to", viable_when_possible)) {
+    ImGui::InputInt("nightmares or more##certain", &certain_minimum);
+    PluginGui::ShowHelp("Looks at the lower number of the range.");
+    if (ImGui::RadioButton("could have", viable_when_possible)) {
         viable_when_possible = true;
     }
     ImGui::SameLine();
     ImGui::SetNextItemWidth(90.f);
-    ImGui::InputInt("nightmares are possible", &possible_minimum);
+    ImGui::InputInt("nightmares or more##possible", &possible_minimum);
+    PluginGui::ShowHelp("Looks at the higher number of the range.");
+    ImGui::Checkbox("Wait until the north aatxe is in view before judging the run", &wait_for_north);
+    PluginGui::ShowHelp("The north aatxe shows whether it has a nightmare once it is in compass range, about 1000 units north of the spawn.\n"
+                        "The plugin still judges at once when that nightmare could not change the outcome.");
     certain_minimum = std::clamp(certain_minimum, 1, most_nightmares);
     possible_minimum = std::clamp(possible_minimum, 1, most_nightmares);
+    ImGui::Checkbox("Print the prediction to team chat", &announce_to_team);
+    PluginGui::ShowHelp("Otherwise only you see it.");
     ImGui::Checkbox("Tell the team when the west nightmare has not shown up on the usual round", &warn_far_west);
     PluginGui::ShowHelp("Sent to team chat once you have walked the west side without a nightmare appearing there.\n"
                         "It then stands at the far south-west spot, around (-2200, 5650).");
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Send it now")) {
-        GW::GameThread::Enqueue([]() GWCA_SAFE_POINT { GW::Chat::SendChat('#', far_west_message); });
-    }
     static std::string viable_edit;
     static std::string not_viable_edit;
     {
@@ -326,8 +342,10 @@ void NightmareCounter::DrawPluginSettings()
         viable_command = viable_edit;
         not_viable_command = not_viable_edit;
     }
-    ImGui::TextDisabled("The count is: nightmares with the two chamber aatxes (read 3 seconds after loading), the west one,");
-    ImGui::TextDisabled("a centre one that is there in about two runs of three, and the one with the north aatxe.");
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("The range adds up: the nightmares with the two single chamber aatxes (known 3 seconds after loading), the west one (always there), "
+                       "the one with the north aatxe (known once it is in view) and a centre one that is there in about two runs of three and cannot be told in advance.");
+    ImGui::PopStyleColor();
 #ifndef NDEBUG
     Recorder::DrawSettings();
 #endif
@@ -336,7 +354,7 @@ void NightmareCounter::DrawPluginSettings()
 bool NightmareCounter::HasEmptySettings() const
 {
     const std::lock_guard lock(shared_mutex);
-    const auto defaults = wait_for_north && !viable_when_possible && certain_minimum == 3 && possible_minimum == 4 && !warn_far_west && viable_command.empty() &&
+    const auto defaults = wait_for_north && !viable_when_possible && certain_minimum == 3 && possible_minimum == 4 && !warn_far_west && !announce_to_team && viable_command.empty() &&
                           not_viable_command.empty() && HasDefaultWindowSettings();
 #ifndef NDEBUG
     return defaults && Recorder::GetSettings() == Recorder::Settings{};
@@ -353,6 +371,7 @@ void NightmareCounter::LoadSettings(const wchar_t* folder)
     LoadSetting("certainMinimum", certain_minimum);
     LoadSetting("possibleMinimum", possible_minimum);
     LoadSetting("warnFarWest", warn_far_west);
+    LoadSetting("announceToTeam", announce_to_team);
     {
         const std::lock_guard lock(shared_mutex);
         LoadSetting("viableCommand", viable_command);
@@ -373,6 +392,7 @@ void NightmareCounter::SaveSettings(const wchar_t* folder)
     SaveSetting("certainMinimum", certain_minimum);
     SaveSetting("possibleMinimum", possible_minimum);
     SaveSetting("warnFarWest", warn_far_west);
+    SaveSetting("announceToTeam", announce_to_team);
     {
         const std::lock_guard lock(shared_mutex);
         SaveSetting("viableCommand", viable_command);

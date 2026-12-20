@@ -15,7 +15,7 @@ Plugins for Guild Wars speedrunning, built for [GWToolbox++](https://github.com/
 | FlatBowRangeIndicator | Shows the flatbow range around your character. |
 | Follow | `/follow` keeps following your target once it gets too far away. |
 | Leech Signet Cancel | Cancels your current cast when Leech Signet is activated. |
-| Nightmare Counter | Solo and duo Underworld: counts how many Dying Nightmares the chamber will have, a few seconds after loading, from which agent ids the server left out and from how the north Bladed Aatxe shows up. Says whether the run is viable by your own threshold and can run a chat command for either outcome. The count is a range, since one nightmare cannot be told in advance. |
+| Nightmare Counter | Solo and duo Underworld in hard mode: predicts how many Dying Nightmares the chamber will have, a few seconds after loading, from which agent ids the server left out and from how the north Bladed Aatxe shows up. Says whether the run is viable by your own threshold and can run a chat command for either outcome. The count is a range, since one nightmare cannot be told in advance. |
 | PathingVisualizer | Draws the next point your target is walking to. |
 | PitsSouls | Status of the souls in the Pits. |
 | ProjectileIndicator | Marks projectiles of chosen skills while they are in flight. |
