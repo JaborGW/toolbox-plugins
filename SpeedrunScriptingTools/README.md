@@ -36,11 +36,6 @@ The action stops with a chat message instead of casting when neither skill is re
 * You land at the first wall or closed gate on the line. Jumps of more than 5000 units have worked; where the search range ends is not known. A jump longer than the range would end on open ground at exactly the range.
 * The minipet must stay where it appeared. If it starts to follow you before the cast, the action stops.
 
-
-## Technical details
-
-The server's code is not available. Everything below was read from the game client, which contains the same engine code (`Engine\Map\Path\PathFind.cpp`, `PathDir.cpp` and `Engine\Map\Map.cpp`, named by their assertion strings), and then checked against recordings: landings predicted from the client's code matched the recorded ones to a tenth of a unit. Addresses are for client build 39167 at its preferred base 0x400000 and will move with game updates.
-
 ### Pathing data
 
 - A map's walkable area is a set of planes. Plane 0 is the ground; every other plane belongs to a map prop such as a bridge, a staircase or a gate. GWCA exposes them as `GW::PathingMap`, indexed by the plane number that `GW::GamePos::zplane` holds.
@@ -92,41 +87,6 @@ The code is in `Scripting/ActionImpls.cpp`.
 - Planes are found by testing the point against the trapezoids of `GW::Map::GetPathingMap()`, preferring the plane the character is on.
 - `MapFindPath` and the game's move function are located by byte patterns in `Common/GamePatterns.h` (`FindPathFunction`, `FindMoveTo`). The action calls the move function itself, with `{x, y, plane, 0}`, because `GW::Agents::Move` converts the plane to a float while the game reads it as an integer. Only plane 0 survives that, and a move with any other plane gets the client disconnected.
 
-### Recorded jumps
-
-| Where | Cast from | Target | Landed | Length | Predicted landing |
-|---|---|---|---|---|---|
-| Underworld, stairs | (-1292.0, 13244.0), plane 27 | a second character further west on the same east-west wall | (881.1, 13246.2) | 2173 | (881.1, 13246.2) |
-| Underworld, Pits bridge | (13567, 1024.71), plane 44 | (13583, 994.712) | (11394.948, 5097.039) | 4615 | (11394.9, 5097.0) |
-| Underworld, Pits bridge, destination off the seam | (13567, 1015), plane 44 | (13583, 985) | (13420.177, 1290.294) | 312 | (13420.2, 1290.3) |
-
 ### How often it happens by accident
 
 The destination's y has to be the same float as the seam's. Near a coordinate of 16000 neighbouring floats are 0.002 apart, and seams are some tens of units apart, so an arbitrary jump across a plane boundary hits one about once in 30,000 tries, and less often at smaller coordinates, where floats are denser. This is an estimate, not a measured rate. Two earlier accidental jumps that were marked on the map from video, one at a gate in Urgoz's Warren and one at the Pits bridge, fit the mechanism: a straight walk from the marked cast spot in the direction away from the target ends at the marked landing, after 3684 and 1528 units. The marks are only good to about 100 units.
-
-### What does not trigger it
-
-Checked by running the client's pathing code on the map files, with all gates open unless noted:
-
-- 1.8 million direction walks of 360 units starting near plane boundaries in Urgoz's Warren: none goes further than asked. The walk's own distance bookkeeping is sound.
-- 100,000 `PathFind` queries from random points to a goal 360 units away: the fallback runs in about 19 percent of them, every time the goal is off the walkable area, and always ends at a wall within the jump distance. Another 223,000 queries starting near plane boundaries: no long walk.
-- A caster held against a closed gate when it opens, and every combination of blocked gate planes: the fallback can run, but the walk stops at the blocked plane.
-- A goal one float step above or below a seam: normal jump.
-- A goal on a seam of the caster's own plane: normal jump. The goal trapezoid is then found directly and the search ends on it.
-
-### How this was worked out
-
-- The client's path code was located through the function the ShadowstepPredictor plugin calls, and decompiled with Ghidra. The assertion strings in the binary give the source file and line of many functions.
-- The code was then run outside the game: an x86 emulator maps the client image, hooks its allocator, assertion and context functions, and calls the client's own loader (0x7231d0) on the pathing chunk of a map file extracted from `Gw.dat`. After that `PathFind`, `PathDir` and `MapFindPath` can be called on any map with any input, thousands of times per second. That is how the searches above were run and how landings were predicted before each cast.
-- The server's side was pinned down with recordings of position before and after a cast, written with five decimals by the RouteRecorder plugin. One ordinary jump gave the destination formula; the predicted long jumps then confirmed the rest.
-
-### The pathing chunk of a map file
-
-For anyone who wants to read the terrain without the game: a map file is an `ffna` file of type 3, a sequence of chunks of `uint32 id, uint32 size, data`. The pathing chunk has id 0x20000008. After a 12-byte header it is a stream of tags, each `uint8 tag, uint32 size`:
-
-- 7: start points. 8: the planes. 12: the prop index of each plane. 13: obstacle circles in a grid of 1024-unit tiles. 14 and 255 close the chunk.
-- Tag 8 holds a plane count and then, per plane, tags 0 (eight counts), 11 (polygons, 8 bytes each, sized by the count and not by the tag), 1 (vectors), 2 (trapezoids), 3 (type of the root node), 4 (X nodes), 5 (Y nodes), 6 (sink nodes), 10 (portal trapezoid indices) and 9 (portals).
-- A trapezoid is 44 bytes: four neighbour indices (0xFFFFFFFF for none), two 16-bit portal indices, then `YT, YB, XTL, XTR, XBL, XBR` as floats.
-- A portal is 9 bytes: trapezoid count, first index into the portal trapezoid list, neighbour plane, shared id, flags. The portal of plane A towards B and the portal of plane B towards A with the same shared id are a pair.
-
-GWToolbox's `Windows/Pathfinding/PathingMapDataLoader.h` parses the same chunk. A gate is usually two planes of one prop: thin strips on both sides and the middle part between them.
